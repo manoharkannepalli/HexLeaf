@@ -1,0 +1,29 @@
+name: Publish HexLeaf 0.6.0 preview
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/preview-060.yml]
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.repository == 'manoharkannepalli/HexLeaf' && github.event.before == 'f224030570d25a5038040ea3b666d212e39b85b8'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./test.sh && ./build.sh
+      - name: Publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd build
+          test "$(plutil -extract CFBundleShortVersionString raw HexLeaf.app/Contents/Info.plist)" = 0.6.0
+          shasum -a 256 HexLeaf.pkg HexLeaf.zip > SHA256SUMS.txt
+          gh release create v0.6.0 HexLeaf.pkg HexLeaf.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "HexLeaf v0.6.0" --notes "- Dark mode, bookmarks, bracket folding and selection highlights.
+          - Auto-pairing, indentation, JSON tools and duplicate-line removal.
+          - macOS 13+ · Unencrypted local drafts · Not notarized. [Install guide](https://github.com/manoharkannepalli/HexLeaf#install)"

@@ -9,6 +9,7 @@ func recoveryTest(_ app:App, stage:String) throws {
         try initial.write(to:path,atomically:true,encoding:.utf8)
         let first = app.editors[0]
         first.view.insertText("hello 🌱",replacementRange:NSRange(location:0,length:0))
+        first.mark(0)
         first.view.setSelectedRange(NSRange(location:1,length:3))
         app.wrapText(nil)
         app.show(path)
@@ -22,6 +23,7 @@ func recoveryTest(_ app:App, stage:String) throws {
         precondition(app.editors.count == 3)
         let first = app.editors[0], second = app.editors[1]
         precondition(first === app.current && first.dirty && !first.wrapped)
+        precondition(first.gutter.marks == [0])
         precondition(first.view.string == "hello 🌱" && first.view.selectedRange() == NSRange(location:1,length:3))
         precondition(second.dirty && second.view.string == "localoriginal\n" && second.format.newline == "\r\n")
         let disk = try String(contentsOf:path,encoding:.utf8)

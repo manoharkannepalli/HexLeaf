@@ -2,6 +2,19 @@ import AppKit
 
 final class Gutter: NSRulerView {
     weak var editor: NSTextView?
+    var marks = Set<Int>()
+    var rows = [(CGFloat,Int)]()
+    override func mouseDown(with event:NSEvent) {
+        let y = convert(event.locationInWindow,from:nil).y
+        if let row = rows.min(by:{abs($0.0-y)<abs($1.0-y)}), abs(row.0-y) <= 12 {
+            guard let owner = editor?.delegate as? Editor, starts.indices.contains(row.1) else {return}
+            if event.modifierFlags.contains(.option) || owner.folds.contains(where:{index($0.location)==row.1}) {
+                editor?.setSelectedRange(NSRange(location:starts[row.1],length:0))
+                owner.toggleFold()
+            } else {owner.mark(row.1)}
+
+        }
+    }
     var starts = [0]
     func index(_ position: Int) -> Int {
         var low = 0, high = starts.count
@@ -26,18 +39,37 @@ final class Gutter: NSRulerView {
     }
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let view = editor, let layout = view.layoutManager, let box = view.textContainer else { return }
-        NSColor(white:0.92,alpha:1).setFill()
+        rows.removeAll(); NSColor.controlBackgroundColor.setFill()
         bounds.fill()
         let visible = layout.glyphRange(forBoundingRect: view.visibleRect, in: box)
         let chars = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil)
         let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]
         for i in index(chars.location)..<starts.count {
             let p = starts[i]
-            if p > chars.upperBound { break }
+            if p > view.textStorage!.length || p > chars.upperBound { break }
+            let owner = view.delegate as? Editor
+            if owner?.folded.contains(p) == true || (p > 0 && owner?.folded.contains(p-1) == true) {continue}
             let line = p == view.textStorage!.length ? layout.extraLineFragmentRect :
                 layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: p), effectiveRange: nil)
             let y = convert(NSPoint(x: 0, y: line.midY + view.textContainerOrigin.y), from: view).y
+            rows.append((y,i))
+            if marks.contains(p) {
+                NSColor.systemBlue.setFill()
+                NSBezierPath(ovalIn:NSRect(x:3,y:y-4,width:8,height:8)).fill()
+            }
+            let collapsed = owner?.folds.contains(where:{index($0.location)==i}) == true
+                        if collapsed {
+                NSColor.systemOrange.setFill()
+                let marker = NSBezierPath()
+                marker.move(to:NSPoint(x:14,y:y-5))
+                marker.line(to:NSPoint(x:22,y:y))
+                marker.line(to:NSPoint(x:14,y:y+5))
+                marker.close()
+                marker.fill()
+            }
             let label = String(i+1) as NSString
+
+
             label.draw(at: NSPoint(x: ruleThickness - label.size(withAttributes: style).width - 9, y: y - 7), withAttributes: style)
         }
     }
@@ -49,7 +81,12 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     func undoManager(for view: NSTextView) -> UndoManager? { history }
     var name: String { url?.lastPathComponent ?? title }
 
-    let scroll = NSTextView.scrollableTextView()
+    var folds = [NSRange]()
+    var folded = IndexSet()
+    var occurrenceTimer:Timer?
+    var showingMatches = false
+    let scroll = CodeView.scrollableTextView()
+
     var view: NSTextView { scroll.documentView as! NSTextView }
     lazy var gutter = Gutter(scrollView: scroll, orientation: .verticalRuler)
     let fields = (0..<6).map { _ in NSTextField(labelWithString:"") }
@@ -69,9 +106,9 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     let title: String
     static let patterns: [(NSRegularExpression, NSColor)] = [
         (#"(?<!\w)\d+(?:\.\d+)?\b"#, NSColor.systemOrange),
-        (#"\b(?:class|func|function|def|let|var|const|if|else|elif|for|while|do|return|in|import|from|switch|case|break|continue|struct|enum|public|private|static|new|true|false|null|nil|None|True|False|try|catch|throw|async|await|void|int|string|SELECT|FROM|WHERE|JOIN|AND|OR)\b"#, NSColor.blue),
+        (#"\b(?:class|func|function|def|let|var|const|if|else|elif|for|while|do|return|in|import|from|switch|case|break|continue|struct|enum|public|private|static|new|true|false|null|nil|None|True|False|try|catch|throw|async|await|void|int|string|SELECT|FROM|WHERE|JOIN|AND|OR)\b"#, NSColor.systemBlue),
         (#""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"#,NSColor.systemRed),
-        (#"(?m)(?://|#).*?$"#,NSColor.systemGreen)
+        (#"(?m)(?://|#).*?$"#,NSColor(name:nil) { $0.bestMatch(from:[.aqua,.darkAqua]) == .darkAqua ? .systemGreen : NSColor(srgbRed:0.03,green:0.45,blue:0.2,alpha:1) })
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) } as [(NSRegularExpression, NSColor)]
 
     init(number: Int, url: URL?) throws {
@@ -124,6 +161,13 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         view.textContainerInset = NSSize(width: 5,height: 8)
         view.string = contents
         view.delegate = self
+        view.textColor = .textColor
+        view.backgroundColor = .textBackgroundColor
+        view.insertionPointColor = .textColor
+        view.layoutManager?.delegate = self
+        view.textStorage?.delegate = self
+
+        gutter.toolTip = "Click to toggle a bookmark. Option-click to fold a block."
         gutter.editor = view
         gutter.clientView = view
         scroll.verticalRulerView = gutter
@@ -146,9 +190,10 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         for (field,value) in zip(fields,values) where field.stringValue != value { field.stringValue = value }
 
     }
-    func textViewDidChangeSelection(_ notification: Notification) { refresh(); (NSApp.delegate as? App)?.scheduleSession() }
+    func textViewDidChangeSelection(_ notification: Notification) { selectionChanged() }
     var editStart = 0
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        unfoldAll()
         editStart = affectedCharRange.location
         return true
     }
@@ -157,6 +202,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         (NSApp.delegate as? App)?.scheduleSession()
         dirty = true
         gutter.update(view.textStorage!.mutableString, from: min(editStart,view.textStorage!.length))
+        gutter.marks = Set(gutter.marks.map {gutter.starts[gutter.index($0)]})
         editStart = 0
         refresh()
         timer?.invalidate()

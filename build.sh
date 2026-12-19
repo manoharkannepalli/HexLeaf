@@ -14,5 +14,5 @@ xcrun swift Tools/icon.swift
 iconutil -c icns build/App.iconset -o "$app/Contents/Resources/App.icns"
 codesign --force --options runtime --entitlements HexLeaf.entitlements --sign - "$app"
 codesign --verify --strict "$app"
-pkgbuild --component "$app" --install-location /Applications --identifier org.hexleaf.localeditor --version 0.5.1 build/HexLeaf.pkg
+pkgbuild --component "$app" --install-location /Applications --identifier org.hexleaf.localeditor --version 0.6.0 build/HexLeaf.pkg
 ditto -c -k --keepParent "$app" build/HexLeaf.zip

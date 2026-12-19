@@ -10,6 +10,7 @@ struct Session: Codable {
         let encoding: UInt
         let prefix: Data
         let newline: String
+        let marks: [Int]?
         let selection: NSRange
         let language: String
         let wrapped: Bool
@@ -73,7 +74,7 @@ final class Recovery {
             tabs.append(.init(number:e.number,path:e.url?.path,bookmark:e.bookmark,draft:id,modified:e.modified,
 
                 encoding:e.format.encoding.rawValue,prefix:e.format.prefix,newline:e.format.newline,
-                selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
+                marks:e.gutter.marks.map { e.gutter.index($0) },selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
         }
         let session = Session(tabs:tabs,active:editors.firstIndex(where:{$0 === active}) ?? 0)
         try drafts.store(PropertyListEncoder().encode(session),at:manifest,limit:indexLimit)
@@ -117,6 +118,7 @@ extension App {
                         do { e = try Editor(number:t.number,url:path) }
                         catch { missing.append(t.path ?? "Unknown file"); continue }
                     }
+                    for line in t.marks ?? [] where e.gutter.starts.indices.contains(line) { e.gutter.marks.insert(e.gutter.starts[line]) }
                     e.access = scope
                     counter = max(counter,t.number)
                     editors.append(e)

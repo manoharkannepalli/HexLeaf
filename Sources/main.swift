@@ -127,6 +127,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         func menu(_ title: String, _ entries: [(String,String,String)]) -> NSMenu {
             let m = NSMenu(title:title)
             let root = NSMenuItem()
+            root.title = title
             main.addItem(root)
             root.submenu = m
             for (label,action,key) in entries {
@@ -135,6 +136,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let item = m.addItem(withTitle:label,action:selector,keyEquivalent:key.lowercased())
                 if key != key.lowercased() { item.keyEquivalentModifierMask = [.command,.shift] }
                 if action == "replaceText" { item.keyEquivalentModifierMask = [.command,.option] }
+                if action == "darkMode" {item.state = UserDefaults.standard.bool(forKey:"darkMode") ? .on:.off}
+                if ["toggleFold","unfold"].contains(action) {item.keyEquivalentModifierMask = [.command,.option]}
                 if responds(to:selector) { item.target = self }
             }
             return m
@@ -142,9 +145,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let sep = ("","","")
         _ = menu("HexLeaf",[("About HexLeaf","orderFrontStandardAboutPanel",""),sep,("Hide","hide","h"),("Quit HexLeaf","terminate","q")])
         _ = menu("File",[("New Tab","newFile","n"),("Open…","openFile","o"),sep,("Save","saveFile","s"),("Save As…","saveCopy","S"),("Save All","saveAll",""),sep,("Close Tab","closeTab","w")])
-        _ = menu("Edit",[("Undo","undo","z"),("Redo","redo","Z"),sep,("Cut","cut","x"),("Copy","copy","c"),("Paste","paste","v"),("Select All","selectAll","a"),sep,("Duplicate Line","lineEdit","d"),("Delete Line","lineEdit","D"),("Sort Lines","lineEdit",""),("Uppercase","uppercaseWord",""),("Lowercase","lowercaseWord","")])
-        _ = menu("Search",[("Find…","findText","f"),("Find in Files…","findFiles","F"),("Replace…","replaceText","f"),("Find Next","nextMatch","g"),("Find Previous","prevMatch","G"),("Regular Expression…","regexSearch","r"),("Go to Line…","goLine","l")])
-        _ = menu("View",[("Word Wrap","wrapText",""),("Zoom In","zoomText","="),("Zoom Out","zoomText","-"),("Actual Size","zoomText","0")])
+        _ = menu("Edit",[("Undo","undo","z"),("Redo","redo","Z"),sep,("Cut","cut","x"),("Copy","copy","c"),("Paste","paste","v"),("Select All","selectAll","a"),sep,("Duplicate Line","lineEdit","d"),("Delete Line","lineEdit","D"),("Sort Lines","lineEdit",""),("Remove Duplicate Lines","removeDuplicates",""),sep,("Format JSON","json","J"),("Validate JSON","json",""),("Uppercase","uppercaseWord",""),("Lowercase","lowercaseWord","")])
+        _ = menu("Search",[("Find…","findText","f"),("Find in Files…","findFiles","F"),("Replace…","replaceText","f"),("Find Next","nextMatch","g"),("Find Previous","prevMatch","G"),("Regular Expression…","regexSearch","r"),("Go to Line…","goLine","l"),sep,("Toggle Bookmark","bookmarkLine","b"),("Next Bookmark","nextBookmark","j"),("Previous Bookmark","previousBookmark","B")])
+        _ = menu("View",[("Dark Mode","darkMode",""),("Toggle Fold","toggleFold","["),("Unfold All","unfold","]"),sep,("Word Wrap","wrapText",""),("Zoom In","zoomText","="),("Zoom Out","zoomText","-"),("Actual Size","zoomText","0")])
         _ = menu("Language",(["Plain Text"] + Set(Editor.languages.values).sorted()).map { ($0,"language","") })
         NSApp.windowsMenu = menu("Window",[("Minimize","performMiniaturize","m"),("Next Tab","next","}"),("Previous Tab","previous","{")])
         NSApp.mainMenu = main
@@ -159,6 +162,7 @@ delegate.menus()
 application.finishLaunching()
 delegate.restore()
 if delegate.editors.isEmpty { delegate.show() }
+if CommandLine.arguments.last == "features" { try featureTest(delegate); exit(0) }
 if CommandLine.arguments.last == "protection" { try protectionTest(delegate); exit(0) }
 if CommandLine.arguments.last == "search" { try searchTest(delegate); exit(0) }
 if CommandLine.arguments.count > 1 { try recoveryTest(delegate,stage:CommandLine.arguments[1]); exit(0) }

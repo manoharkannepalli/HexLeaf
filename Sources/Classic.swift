@@ -8,7 +8,8 @@ final class ClassicStrip: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let app, let current = app.current,
               let index = app.editors.firstIndex(where: { $0 === current }) else { return }
-        NSColor(white:0.86,alpha:1).setFill()
+        let dark = effectiveAppearance.bestMatch(from:[.aqua,.darkAqua]) == .darkAqua
+        NSColor(white:dark ? 0.11:0.86,alpha:1).setFill()
         bounds.fill()
         let count = max(1,Int((bounds.width-4)/120))
         first = max(0,min(first,app.editors.count-count,index))
@@ -19,7 +20,7 @@ final class ClassicStrip: NSView {
             let x = CGFloat(i*120)+3
             let rect = NSRect(x:x,y:active ? 1:4,width:119,height:active ? 27:24)
             hits.append((rect,e))
-            NSColor(white:active ? 1:0.93,alpha:1).setFill()
+            NSColor(white:dark ? (active ? 0.24:0.16) : (active ? 1:0.93),alpha:1).setFill()
             rect.fill()
             if active {
                 NSColor.orange.setFill()
@@ -34,8 +35,8 @@ final class ClassicStrip: NSView {
             paragraph.lineBreakMode = .byTruncatingMiddle
             (e.name as NSString).draw(in:NSRect(x:x+24,y:8,width:74,height:18),withAttributes:[
                 .font:NSFont.systemFont(ofSize:12,weight:active ? .medium:.regular),
-                .foregroundColor:NSColor.black,.paragraphStyle:paragraph])
-            ("×" as NSString).draw(at:NSPoint(x:x+101,y:5),withAttributes:[.font:NSFont.systemFont(ofSize:17),.foregroundColor:NSColor.darkGray])
+                .foregroundColor:NSColor.labelColor,.paragraphStyle:paragraph])
+            ("×" as NSString).draw(at:NSPoint(x:x+101,y:5),withAttributes:[.font:NSFont.systemFont(ofSize:17),.foregroundColor:NSColor.secondaryLabelColor])
         }
     }
     override func mouseDown(with event:NSEvent) {
@@ -90,9 +91,9 @@ extension App {
         group([("New","doc.badge.plus","newFile",.systemGreen),("Open","folder.fill","openFile",.systemOrange),("Save","square.and.arrow.down.fill","saveFile",.systemBlue),("Save All","square.stack.fill","saveAll",.systemIndigo),("Close","xmark.square","closeTab",.systemRed)])
         group([("Cut","scissors","cutText",.systemRed),("Copy","doc.on.doc.fill","copyText",.systemBlue),("Paste","doc.on.clipboard.fill","pasteText",.systemOrange)])
         group([("Undo","arrow.uturn.backward","undoEdit",.systemGreen),("Redo","arrow.uturn.forward","redoEdit",.systemBlue)])
-        group([("Find","binoculars.fill","findText",.darkGray),("Find in Files","folder.fill","findFiles",.systemOrange),("Replace","arrow.left.arrow.right","replaceText",.systemTeal),("Go to Line","arrow.right.to.line","goLine",.systemBlue)])
+        group([("Find","binoculars.fill","findText",.labelColor),("Find in Files","folder.fill","findFiles",.systemOrange),("Replace","arrow.left.arrow.right","replaceText",.systemTeal),("Go to Line","arrow.right.to.line","goLine",.systemBlue)])
         group([("Zoom In","plus.magnifyingglass","larger",.systemBlue),("Zoom Out","minus.magnifyingglass","smaller",.systemBlue),("Word Wrap","text.alignleft","wrapText",.systemPurple)])
-        group([("Previous Tab","chevron.left","previous",.darkGray),("Next Tab","chevron.right","next",.darkGray)])
+        group([("Previous Tab","chevron.left","previous",.labelColor),("Next Tab","chevron.right","next",.labelColor)])
         strip.app = self
         for v in [bar,strip,host] as [NSView] {
             root.addSubview(v)
@@ -108,6 +109,7 @@ extension App {
             host.topAnchor.constraint(equalTo:strip.bottomAnchor),
             host.leadingAnchor.constraint(equalTo:root.leadingAnchor),
             host.trailingAnchor.constraint(equalTo:root.trailingAnchor)])
+        applyTheme(UserDefaults.standard.bool(forKey:"darkMode"))
         panel.install(in:root)
         root.layoutSubtreeIfNeeded()
     }

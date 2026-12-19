@@ -4,18 +4,36 @@
 
 A free, native macOS text editor with the classic tabbed workflow of Notepad++. Edit notes and code, search a folder with regular expressions, and pick up unsaved tabs after a restart. Built in Swift with AppKit and TextKit. No account, browser runtime or third-party packages required.
 
-**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.1/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.1/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.1) · [Build from source](#build-and-test)
+**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.6.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.6.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.6.0) · [Build from source](#build-and-test)
 
 > **Upgrading from 0.5.0 or earlier?** Save every important tab to a file and quit the old app first. HexLeaf 0.5.1 starts a separate session and cannot reopen older encrypted drafts. It keeps new recovery copies **unencrypted** in your local app container. No recovery key or Keychain password is required.
+
+## Version 0.6.0
+
+
+| Feature | How to use it |
+| --- | --- |
+| Paired delimiters | Type an opening bracket or straight quote to insert its partner. Wrap selected text or use Backspace inside an empty pair. |
+| Indentation | Return copies leading whitespace. After an opener or a Python colon, it adds four spaces or continues tabs. |
+| Occurrences | Select text to highlight exact matches in green. Limited to 512 UTF-16 units and the first 5,000 non-overlapping matches. |
+| Dark mode | Choose View → Dark Mode. HexLeaf remembers the setting. |
+| Code folding | Option-click a line number or use ⌥⌘[ to toggle a multiline bracketed block. Click the orange marker to expand. ⌥⌘] expands all. |
+| Bookmarks | Click a line number or press ⌘B. Use ⌘J for next and ⇧⌘B for previous. Marks reopen with your session. |
+| JSON | Edit → Validate JSON checks syntax. Edit → Format JSON (⇧⌘J) uses two spaces and preserves key order, repeated keys and number spelling. |
+| Remove duplicates | Edit → Remove Duplicate Lines keeps the first copy of each exact line in its original order. |
+
+JSON tools use the selection or the entire tab, with a 4 MiB input and 128-level nesting limit. Duplicate removal uses complete selected lines or the whole tab, up to 4,194,304 UTF-16 units. Undo either edit with ⌘Z.
+
+Folding recognizes paired braces, parentheses and square brackets up to two million UTF-16 units. It uses simple quote and comment rules. It does not parse indentation-only blocks or all language-specific strings. Editing or navigating into hidden text expands folds. Saving always includes hidden lines.
 
 ## Install
 
 
-Version 0.5.1 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
+Version 0.6.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
 
 > **Before installing** — The app is ad hoc signed. The installer is unsigned and the release is not Apple-notarized. macOS may block downloaded copies. If that happens, use the source build below. Keep your Mac's security settings enabled.
 
-1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.1). GitHub's automatic “Source code” archives are for developers.
+1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.6.0). GitHub's automatic “Source code” archives are for developers.
 2. Double-click the package and follow the Installer prompts. Alternatively, unzip **HexLeaf.zip** and drag **HexLeaf.app** to Applications. You only need one download.
 3. Open **Applications → HexLeaf**. No developer tools are needed for a packaged install.
 4. Press ⌘N to create a tab. Quit with ⌘Q and reopen the app to restore your tabs.
@@ -31,7 +49,7 @@ To verify a download, run `shasum -a 256 ~/Downloads/HexLeaf.pkg` in Terminal, s
 
 ## Edit
 
-The classic light interface uses a single window with rectangular document tabs. An orange edge marks the active tab. A red disk indicates unsaved edits. Use the toolbar arrows to cycle through documents. Double-click empty tab space to create a new document.
+The classic interface uses a single window with rectangular document tabs. An orange edge marks the active tab. A red disk indicates unsaved edits. Use the toolbar arrows to cycle through documents. Double-click empty tab space to create a new document.
 
 | Action | Shortcut |
 | --- | --- |
@@ -65,7 +83,7 @@ The build produces an app, installer and ZIP under `build/`. GitHub Actions also
 
 Swift, AppKit and TextKit render native controls and text. No external packages, browser engine or network service. Each open tab holds its document and undo history in memory. Highlighting pauses at 250,000 UTF-16 code units. Large files and complex regular expressions may still block the UI.
 
-UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks code folding, plugins, macros, multi-cursor editing and full language grammars.
+UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks plugins, macros, multi-cursor editing and full language grammars.
 
 ## Session recovery
 
