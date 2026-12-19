@@ -3,17 +3,13 @@ import AppKit
 func protectionTest(_ app:App) throws {
     let directory = app.recovery.folder
     let url = directory.appendingPathComponent("sample")
-    let vault = app.recovery.vault!
+    let vault = app.recovery.drafts
     let plain = Data("test recovery text".utf8)
     try vault.store(plain,at:url,limit:100)
-    let sealed = try Data(contentsOf:url)
-    precondition(sealed.range(of:plain) == nil)
+    let attrs = try FileManager.default.attributesOfItem(atPath:url.path)
+    precondition(attrs[.posixPermissions] as? Int == 0o600)
     let restored = try vault.load(url,limit:100)
     precondition(restored == plain)
-    var damaged = sealed
-    damaged[damaged.count-1] ^= 1
-    try damaged.write(to:url)
-    precondition((try? vault.load(url,limit:100)) == nil)
     precondition((try? SafeFile.read(url,limit:3)) == nil)
     let link = directory.appendingPathComponent("link")
     try FileManager.default.createSymbolicLink(at:link,withDestinationURL:url)

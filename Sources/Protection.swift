@@ -1,6 +1,4 @@
 import Foundation
-import CryptoKit
-import Security
 
 struct ProtectionError: LocalizedError {
     let errorDescription: String?
@@ -32,49 +30,21 @@ enum SafeFile {
     }
 }
 
-struct Vault {
-    let key:SymmetricKey
-    init(folder:URL,create:Bool) throws {
-        #if SMOKE
-        // Isolated test processes never access the login Keychain.
-        let path = folder.appendingPathComponent("test-only-key")
-        if create && !FileManager.default.fileExists(atPath:path.path) {
-            let fresh = SymmetricKey(size:.bits256)
-            try fresh.withUnsafeBytes { try Data($0).write(to:path) }
-        }
-        key = SymmetricKey(data:try Data(contentsOf:path))
-        #else
-        let item:[String:Any] = [
-            kSecClass as String:kSecClassGenericPassword,
-            kSecAttrService as String:"org.sprigtext.editor.recovery.v1",
-            kSecAttrAccount as String:"local-session"]
-        var query = item
-        query[kSecReturnData as String] = true
-        var value:CFTypeRef?
-        var status = SecItemCopyMatching(query as CFDictionary,&value)
-        if status == errSecItemNotFound && create {
-            let fresh = SymmetricKey(size:.bits256)
-            var add = item
-            add[kSecAttrLabel as String] = "HexLeaf encrypted recovery"
-            add[kSecValueData as String] = fresh.withUnsafeBytes { Data($0) }
-            status = SecItemAdd(add as CFDictionary,nil)
-            if status == errSecSuccess { key = fresh; return }
-        }
-        guard status == errSecSuccess, let data = value as? Data, data.count == 32 else {
-            throw ProtectionError("Could not access the session key in Keychain (\(status)). Unlock your login keychain and try again.")
-        }
-        key = SymmetricKey(data:data)
-        #endif
-    }
+struct LocalDrafts {
     func store(_ data:Data,at url:URL,limit:Int) throws {
         guard data.count <= limit else { throw ProtectionError("Recovery data too large. Save your document to disk.") }
-        let box = try AES.GCM.seal(data,using:key,authenticating:Data(url.lastPathComponent.utf8))
-        guard let bytes = box.combined else { throw ProtectionError("Unable to encrypt recovery data.") }
-        try bytes.write(to:url,options:.atomic)
+        let temp = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".tmp")
+        let fd = Darwin.open(temp.path,O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,0o600)
+        guard fd >= 0 else { throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno)) }
+        let handle = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        defer { try? handle.close(); try? FileManager.default.removeItem(at:temp) }
+        try handle.write(contentsOf:data)
+        try handle.synchronize()
+        try handle.close()
+        guard Darwin.rename(temp.path,url.path) == 0 else { throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno)) }
     }
     func load(_ url:URL,limit:Int) throws -> Data {
-        let box = try AES.GCM.SealedBox(combined:SafeFile.read(url,limit:limit+28))
-        return try AES.GCM.open(box,using:key,authenticating:Data(url.lastPathComponent.utf8))
+        try SafeFile.read(url,limit:limit)
     }
 }
 

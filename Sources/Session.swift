@@ -21,9 +21,10 @@ struct Session: Codable {
 
 final class Recovery {
     let folder: URL
-    private(set) var vault:Vault?
+    let drafts = LocalDrafts()
+    private(set) var locked = false
     let indexLimit = 16 * 1024 * 1024
-    var manifest: URL { folder.appendingPathComponent("Session.sealed") }
+    var manifest: URL { folder.appendingPathComponent("Session.plist") }
     private var lock: Int32 = -1
     private var previous = Set<UUID>()
     var ready = false
@@ -33,7 +34,7 @@ final class Recovery {
         folder = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_SESSION"]!)
         #else
         folder = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
-            .appendingPathComponent("SprigText++/Recovery",isDirectory:true)
+            .appendingPathComponent("HexLeaf/Recovery",isDirectory:true)
         #endif
     }
     func file(_ id:UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".draft") }
@@ -44,10 +45,9 @@ final class Recovery {
             throw NSError(domain:"Recovery",code:1,userInfo:[NSLocalizedDescriptionKey:"Cannot lock the session. Check for another running copy of HexLeaf."])
         }
         let existing = FileManager.default.fileExists(atPath:manifest.path)
-        let crypto = try Vault(folder:folder,create:!existing)
-        vault = crypto
+        locked = true
         guard existing else { return nil }
-        let session = try PropertyListDecoder().decode(Session.self,from:crypto.load(manifest,limit:indexLimit))
+        let session = try PropertyListDecoder().decode(Session.self,from:drafts.load(manifest,limit:indexLimit))
 
         previous = Set(session.tabs.compactMap { $0.draft })
         return session
@@ -55,14 +55,14 @@ final class Recovery {
     func preserve(_ id:UUID) { previous.remove(id) }
     // Publish the new index only after all referenced drafts are on disk.
     func write(_ editors:[Editor], active:Editor?) throws {
-        guard let vault else { throw ProtectionError("Session key unavailable.") }
+        guard locked else { throw ProtectionError("Session lock unavailable.") }
         var tabs = [Session.Tab]()
 
         for e in editors {
             var id = e.dirty ? e.draft : nil
             if e.dirty && (id == nil || e.changed || !FileManager.default.fileExists(atPath:file(id!).path)) {
                 let fresh = UUID()
-                try vault.store(Data(e.view.string.utf8),at:file(fresh),limit:SafeFile.draftLimit)
+                try drafts.store(Data(e.view.string.utf8),at:file(fresh),limit:SafeFile.draftLimit)
                 id = fresh
             }
             #if !SMOKE
@@ -76,7 +76,7 @@ final class Recovery {
                 selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
         }
         let session = Session(tabs:tabs,active:editors.firstIndex(where:{$0 === active}) ?? 0)
-        try vault.store(PropertyListEncoder().encode(session),at:manifest,limit:indexLimit)
+        try drafts.store(PropertyListEncoder().encode(session),at:manifest,limit:indexLimit)
         for (e,t) in zip(editors,tabs) { e.draft = t.draft; e.changed = false }
         let keep = Set(tabs.compactMap { $0.draft })
         for id in previous.subtracting(keep) { try? FileManager.default.removeItem(at:file(id)) }
@@ -98,7 +98,7 @@ extension App {
 
                     let e:Editor
                     if let id = t.draft {
-                        guard let bytes = try? recovery.vault?.load(recovery.file(id),limit:SafeFile.draftLimit),
+                        guard let bytes = try? recovery.drafts.load(recovery.file(id),limit:SafeFile.draftLimit),
                               let text = String(data:bytes,encoding:.utf8) else {
                             recovery.preserve(id)
                             missing.append("Draft \(t.number) unreadable. Preserved \(id.uuidString).draft")
@@ -146,12 +146,12 @@ extension App {
             a.messageText = "Unable to restore the session"
             a.informativeText = error.localizedDescription + "\nRecovery files are in " + recovery.folder.path
             a.addButton(withTitle:"Quit")
-            if recovery.vault != nil {
+            if recovery.locked {
                 a.addButton(withTitle:"Keep Damaged Session and Start Fresh")
             }
             guard a.runModal() == .alertSecondButtonReturn else { exit(1) }
             do {
-                let archive = recovery.folder.appendingPathComponent("Damaged-" + UUID().uuidString + ".sealed")
+                let archive = recovery.folder.appendingPathComponent("Damaged-" + UUID().uuidString + ".plist")
                 try FileManager.default.moveItem(at:recovery.manifest,to:archive)
                 recovery.ready = true
             } catch { NSApp.presentError(error); exit(1) }

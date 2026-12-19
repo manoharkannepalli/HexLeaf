@@ -4,18 +4,21 @@
 
 A free, native macOS text editor with the classic tabbed workflow of Notepad++. Edit notes and code, search a folder with regular expressions, and pick up unsaved tabs after a restart. Built in Swift with AppKit and TextKit. No account, browser runtime or third-party packages required.
 
-**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.0) · [Build from source](#build-and-test)
+**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.1/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.5.1/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.1) · [Build from source](#build-and-test)
+
+> **Upgrading from 0.5.0 or earlier?** Save every important tab to a file and quit the old app first. HexLeaf 0.5.1 starts a separate session and cannot reopen older encrypted drafts. It keeps new recovery copies **unencrypted** in your local app container. No recovery key or Keychain password is required.
 
 ## Install
 
-Version 0.5.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
+
+Version 0.5.1 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
 
 > **Before installing** — The app is ad hoc signed. The installer is unsigned and the release is not Apple-notarized. macOS may block downloaded copies. If that happens, use the source build below. Keep your Mac's security settings enabled.
 
-1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.0). GitHub's automatic “Source code” archives are for developers.
+1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.1). GitHub's automatic “Source code” archives are for developers.
 2. Double-click the package and follow the Installer prompts. Alternatively, unzip **HexLeaf.zip** and drag **HexLeaf.app** to Applications. You only need one download.
 3. Open **Applications → HexLeaf**. No developer tools are needed for a packaged install.
-4. On first launch HexLeaf creates a local Keychain item for draft recovery. After an update, macOS may ask for permission to read it. Only approve a prompt you expect from a build you trust. Never send anyone your password.
+4. Press ⌘N to create a tab. Quit with ⌘Q and reopen the app to restore your tabs.
 
 To verify a download, run `shasum -a 256 ~/Downloads/HexLeaf.pkg` in Terminal, substituting the ZIP filename if needed. Compare the result with **SHA256SUMS.txt** on the release page.
 
@@ -70,7 +73,7 @@ Quit with ⌘Q or close the window to preserve the open tabs, active document, t
 
 After edits the app checkpoints about once per second, when switching away and on quit. An abrupt exit may lose recent changes since the last successful checkpoint. Clean files reopen from disk. Unsaved edits open from local drafts even if the original is gone. Undo history is not restored.
 
-Drafts and the session index are encrypted with AES-GCM using a key in your login Keychain. Keep the key available to recover unsaved work. The app replaces its session index atomically and removes obsolete drafts after successful checkpoints. A failed checkpoint blocks normal quit. Only one running copy can own a session. Run `./smoke.sh` in a Mac desktop session to exercise editing and recovery with isolated temporary data.
+HexLeaf saves drafts as plain UTF-8 text in a private folder with owner-only file permissions. Anyone with access to your Mac account may be able to read them. Avoid editing sensitive material if local recovery copies are unsuitable. The app replaces its session index atomically and removes obsolete drafts after successful checkpoints. A failed checkpoint blocks normal quit. Only one running copy can own a session. Run `./smoke.sh` in a Mac desktop session to exercise editing and recovery with isolated temporary data.
 
 ## Find in Files
 
@@ -82,11 +85,11 @@ Search runs locally in the background and includes unsaved edits to files in the
 
 HexLeaf uses the macOS App Sandbox and Hardened Runtime. Choose files and search folders using Open or Browse. Security-scoped bookmarks let the app request access again on restart. If access expires, reopen the file or use Save As. The app has no network entitlement. Documents are limited to 32 MiB when opened, and recovery drafts are limited to 128 MiB each. Regular-expression searches use cooperative cancellation and time budgets of three seconds in a tab and two seconds per file in a folder. Replacement output and match counts are limited.
 
-The internal bundle identifier and sandbox recovery path retain the original SprigText++ identity. Before switching from unsandboxed versions 0.4 and earlier, save your work and quit the old app. Its plaintext recovery directory stays outside the sandbox and is not automatically imported or removed. Earlier versions may also have stored a search pattern in preferences. Local ad hoc builds can trigger Keychain prompts after updates. The app encrypts its own recovery files, not the documents you save.
+The new app identifier is `org.hexleaf.localeditor`. Recovery files live in `~/Library/Containers/org.hexleaf.localeditor/Data/Library/Application Support/HexLeaf/Recovery/`. HexLeaf leaves previous recovery folders and Keychain items untouched. If you still need a draft from 0.5.0, open it in [the previous version](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.0) and save it to a file before upgrading.
 
 ## Update or uninstall
 
-Save important files and quit HexLeaf before installing an update. To remove the application, quit and move HexLeaf from Applications to the Trash. This leaves the Keychain item and recovery container in place. Removing either can prevent recovery of unsaved work.
+Save important files and quit HexLeaf before installing an update. To remove the application, quit and move HexLeaf from Applications to the Trash. The recovery container can remain on disk after uninstalling. Removing it deletes any unsaved tabs stored there.
 
 ## Feedback and license
 
