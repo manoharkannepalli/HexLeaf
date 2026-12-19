@@ -14,3 +14,4 @@ build/smoke reopen
 TEST_SESSION="$(mktemp -d)" build/smoke search
 TEST_SESSION="$(mktemp -d)" build/smoke protection
 TEST_SESSION="$(mktemp -d)" build/smoke features
+TEST_SESSION="$(mktemp -d)" build/smoke seven

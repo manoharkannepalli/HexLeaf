@@ -4,9 +4,22 @@
 
 A free, native macOS text editor with the classic tabbed workflow of Notepad++. Edit notes and code, search a folder with regular expressions, and pick up unsaved tabs after a restart. Built in Swift with AppKit and TextKit. No account, browser runtime or third-party packages required.
 
-**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.6.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.6.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.6.0) · [Build from source](#build-and-test)
+**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.7.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.7.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.7.0) · [Build from source](#build-and-test)
 
 > **Upgrading from 0.5.0 or earlier?** Save every important tab to a file and quit the old app first. HexLeaf 0.5.1 starts a separate session and cannot reopen older encrypted drafts. It keeps new recovery copies **unencrypted** in your local app container. No recovery key or Keychain password is required.
+
+## Version 0.7.0
+
+| Task | How to use it |
+| --- | --- |
+| Work across files | Open a folder with ⇧⌘O. Double-click items in the sidebar. Use View → Split Editor or Compare Tabs for two open files. Choose Single Pane to finish. |
+| Edit multiple places | Select text and press ⇧⌘E to add the next match. ⌥⌘-click adds a cursor, ⌥-drag selects columns and Escape returns to one cursor. |
+| Finish a word | Type at least three letters at the end of a line and press Tab to accept a suggestion from this document. Use ⌘/ for manual completion. |
+| Manage tabs | Right-click to pin, drag within a group to reorder, or press ⇧⌘T to reopen a closed file. Discarded edits stay discarded. File → Open Recent lists recent files. |
+| Check disk changes | When HexLeaf reports a change, save important edits separately before using File → Reload from Disk. |
+| Adjust the editor | Use ⌘, for fonts, themes, indentation and recovery timing. HexLeaf → Keyboard Shortcuts lets you reassign commands. View → Show Hidden Characters reveals whitespace. ⇧⌘I toggles Distraction Free. |
+| Preview data | View → Markdown Preview renders basic formatting locally. CSV Table displays quoted fields and multiline values. Previews accept up to 2 MiB. Comparison accepts up to 2 MiB and 5,000 lines combined. |
+| Transform text | Select text or use the whole document in Tools. Format or validate XML, format common SQL clauses, encode or decode Base64 and URL components, insert a UUID, convert Unix timestamps, trim spaces, remove empty lines or change case. |
 
 ## Version 0.6.0
 
@@ -29,11 +42,11 @@ Folding recognizes paired braces, parentheses and square brackets up to two mill
 ## Install
 
 
-Version 0.6.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
+Version 0.7.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
 
 > **Before installing** — The app is ad hoc signed. The installer is unsigned and the release is not Apple-notarized. macOS may block downloaded copies. If that happens, use the source build below. Keep your Mac's security settings enabled.
 
-1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.6.0). GitHub's automatic “Source code” archives are for developers.
+1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.7.0). GitHub's automatic “Source code” archives are for developers.
 2. Double-click the package and follow the Installer prompts. Alternatively, unzip **HexLeaf.zip** and drag **HexLeaf.app** to Applications. You only need one download.
 3. Open **Applications → HexLeaf**. No developer tools are needed for a packaged install.
 4. Press ⌘N to create a tab. Quit with ⌘Q and reopen the app to restore your tabs.
@@ -83,13 +96,13 @@ The build produces an app, installer and ZIP under `build/`. GitHub Actions also
 
 Swift, AppKit and TextKit render native controls and text. No external packages, browser engine or network service. Each open tab holds its document and undo history in memory. Highlighting pauses at 250,000 UTF-16 code units. Large files and complex regular expressions may still block the UI.
 
-UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks plugins, macros, multi-cursor editing and full language grammars.
+UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks plugins, macros and full language grammars.
 
 ## Session recovery
 
 Quit with ⌘Q or close the window to preserve the open tabs, active document, text selections, language, zoom and wrapping. Closing an individual modified tab with ⌘W still asks whether to save or discard. Save with ⌘S to write the actual document.
 
-After edits the app checkpoints about once per second, when switching away and on quit. An abrupt exit may lose recent changes since the last successful checkpoint. Clean files reopen from disk. Unsaved edits open from local drafts even if the original is gone. Undo history is not restored.
+After edits the app checkpoints about once per second by default, when switching away and on quit. An abrupt exit may lose recent changes since the last successful checkpoint. Clean files reopen from disk. Unsaved edits open from local drafts even if the original is gone. Undo history is not restored.
 
 HexLeaf saves drafts as plain UTF-8 text in a private folder with owner-only file permissions. Anyone with access to your Mac account may be able to read them. Avoid editing sensitive material if local recovery copies are unsuitable. The app replaces its session index atomically and removes obsolete drafts after successful checkpoints. A failed checkpoint blocks normal quit. Only one running copy can own a session. Run `./smoke.sh` in a Mac desktop session to exercise editing and recovery with isolated temporary data.
 

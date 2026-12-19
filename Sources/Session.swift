@@ -10,6 +10,7 @@ struct Session: Codable {
         let encoding: UInt
         let prefix: Data
         let newline: String
+        let pinned:Bool?
         let marks: [Int]?
         let selection: NSRange
         let language: String
@@ -74,7 +75,7 @@ final class Recovery {
             tabs.append(.init(number:e.number,path:e.url?.path,bookmark:e.bookmark,draft:id,modified:e.modified,
 
                 encoding:e.format.encoding.rawValue,prefix:e.format.prefix,newline:e.format.newline,
-                marks:e.gutter.marks.map { e.gutter.index($0) },selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
+                pinned:e.pinned,marks:e.gutter.marks.map { e.gutter.index($0) },selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
         }
         let session = Session(tabs:tabs,active:editors.firstIndex(where:{$0 === active}) ?? 0)
         try drafts.store(PropertyListEncoder().encode(session),at:manifest,limit:indexLimit)
@@ -119,11 +120,12 @@ extension App {
                         catch { missing.append(t.path ?? "Unknown file"); continue }
                     }
                     for line in t.marks ?? [] where e.gutter.starts.indices.contains(line) { e.gutter.marks.insert(e.gutter.starts[line]) }
+                    e.pinned = t.pinned ?? false
                     e.access = scope
                     counter = max(counter,t.number)
                     editors.append(e)
                     e.language = t.language
-                    e.view.font = .monospacedSystemFont(ofSize:t.size,weight:.regular)
+                    e.view.font = Settings.font(t.size)
                     if !t.wrapped { toggleWrap(e) }
                     let length = e.view.textStorage!.length
                     let start = max(0,min(length,t.selection.location))
@@ -162,7 +164,7 @@ extension App {
     }
     func scheduleSession() {
         guard recovery.ready, recovery.timer == nil else { return }
-        recovery.timer = Timer.scheduledTimer(withTimeInterval:1,repeats:false) { [weak self] _ in
+        recovery.timer = Timer.scheduledTimer(withTimeInterval:Settings.interval,repeats:false) { [weak self] _ in
             self?.checkpoint()
         }
     }

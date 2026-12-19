@@ -3,6 +3,7 @@ import AppKit
 final class ClassicStrip: NSView {
     weak var app: App?
     var first = 0
+    weak var moving:Editor?
     var hits = [(NSRect,Editor)]()
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
@@ -33,7 +34,7 @@ final class ClassicStrip: NSView {
             NSRect(x:x+8,y:17,width:9,height:5).fill()
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingMiddle
-            (e.name as NSString).draw(in:NSRect(x:x+24,y:8,width:74,height:18),withAttributes:[
+            ((e.pinned ? "◆ "+e.name:e.name) as NSString).draw(in:NSRect(x:x+24,y:8,width:74,height:18),withAttributes:[
                 .font:NSFont.systemFont(ofSize:12,weight:active ? .medium:.regular),
                 .foregroundColor:NSColor.labelColor,.paragraphStyle:paragraph])
             ("×" as NSString).draw(at:NSPoint(x:x+101,y:5),withAttributes:[.font:NSFont.systemFont(ofSize:17),.foregroundColor:NSColor.secondaryLabelColor])
@@ -42,10 +43,27 @@ final class ClassicStrip: NSView {
     override func mouseDown(with event:NSEvent) {
         let p = convert(event.locationInWindow,from:nil)
         for (rect,e) in hits where rect.contains(p) {
-            if p.x > rect.maxX-21 { app?.close(e) } else { app?.select(e) }
+            if p.x > rect.maxX-21 { app?.close(e) } else { moving = e; app?.select(e) }
             return
         }
         if event.clickCount == 2 { app?.show() }
+    }
+    override func mouseUp(with event:NSEvent) {moving = nil}
+    override func mouseDragged(with event:NSEvent) {
+        let p = convert(event.locationInWindow,from:nil)
+        guard let app,let moving,let target = hits.first(where:{$0.0.contains(p)})?.1,
+              moving !== target, moving.pinned == target.pinned,
+              let a = app.editors.firstIndex(where:{$0 === moving}),let b = app.editors.firstIndex(where:{$0 === target}) else {return}
+        app.editors.insert(app.editors.remove(at:a),at:b)
+        needsDisplay = true; app.scheduleSession()
+    }
+    override func rightMouseDown(with event:NSEvent) {
+        let p = convert(event.locationInWindow,from:nil)
+        guard let app, let e = hits.first(where:{$0.0.contains(p)})?.1 else {return}
+        app.select(e)
+        let menu = NSMenu()
+        menu.addItem(withTitle:e.pinned ? "Unpin Tab":"Pin Tab",action:#selector(App.pin(_:)),keyEquivalent:"").target = app
+        NSMenu.popUpContextMenu(menu,with:event,for:self)
     }
     override func scrollWheel(with event:NSEvent) {
         if event.phase == .began || event.phase.isEmpty && event.momentumPhase.isEmpty {
@@ -94,6 +112,9 @@ extension App {
         group([("Find","binoculars.fill","findText",.labelColor),("Find in Files","folder.fill","findFiles",.systemOrange),("Replace","arrow.left.arrow.right","replaceText",.systemTeal),("Go to Line","arrow.right.to.line","goLine",.systemBlue)])
         group([("Zoom In","plus.magnifyingglass","larger",.systemBlue),("Zoom Out","minus.magnifyingglass","smaller",.systemBlue),("Word Wrap","text.alignleft","wrapText",.systemPurple)])
         group([("Previous Tab","chevron.left","previous",.labelColor),("Next Tab","chevron.right","next",.labelColor)])
+        host.app = self
+        chrome = [bar,strip]
+        top = host.topAnchor.constraint(equalTo:strip.bottomAnchor)
         strip.app = self
         for v in [bar,strip,host] as [NSView] {
             root.addSubview(v)
@@ -106,7 +127,7 @@ extension App {
             strip.heightAnchor.constraint(equalToConstant:28),
             strip.leadingAnchor.constraint(equalTo:root.leadingAnchor),
             strip.trailingAnchor.constraint(equalTo:root.trailingAnchor),
-            host.topAnchor.constraint(equalTo:strip.bottomAnchor),
+            top,
             host.leadingAnchor.constraint(equalTo:root.leadingAnchor),
             host.trailingAnchor.constraint(equalTo:root.trailingAnchor)])
         applyTheme(UserDefaults.standard.bool(forKey:"darkMode"))
@@ -114,11 +135,21 @@ extension App {
         root.layoutSubtreeIfNeeded()
     }
     func select(_ e:Editor) {
+        if host.secondary === e || current === e {
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(e.view)
+            activate(e)
+            return
+        }
+        if host.secondary != nil {host.clear()}
         window.makeFirstResponder(nil)
+
         current?.root.removeFromSuperview()
         current = e
         e.root.frame = host.bounds
         host.addSubview(e.root)
+        host.needsLayout = true
+        host.changed()
         updateTitle()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(e.view)
@@ -132,13 +163,18 @@ extension App {
     }
     func updateTitle() {
         guard let e = current else { return }
-        window.title = (e.url?.path ?? e.name) + " - HexLeaf"
+        window.title = (e.diskWarning ? "Changed on disk • ":"") + (e.url?.path ?? e.name) + " - HexLeaf"
         window.isDocumentEdited = e.dirty
         strip.needsDisplay = true
     }
     func close(_ e:Editor) {
-        guard let i = editors.firstIndex(where:{$0 === e}), e.canClose() else {return}
+        guard !e.pinned, let i = editors.firstIndex(where:{$0 === e}), e.canClose() else {return}
+
+        if let url = e.url {closed.append((url,e.bookmark)); if closed.count > 15 {closed.removeFirst()}}
+        else if !e.dirty {closed.append((nil,nil))}
+        if host.secondary === e || current === e {host.clear()}
         editors.remove(at:i)
+
         strip.hits.removeAll()
         if editors.isEmpty { show() }
         else if current === e { select(editors[min(i,editors.count-1)]) }

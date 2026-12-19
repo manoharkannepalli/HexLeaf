@@ -9,7 +9,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 960,height: 660), styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
     var current: Editor?
     let strip = ClassicStrip()
-    let host = NSView()
+    let host = Workspace()
+    var comparison:NSPanel?
+    var recent = NSMenu(title:"Open Recent")
+    var closed = [(URL?,Data?)]()
+    var monitor:Timer?
+    var chrome:[NSView] = []
+    var top:NSLayoutConstraint!
+    var defaults:[String:(String,NSEvent.ModifierFlags)] = [:]
+
     lazy var panel = SearchPanel(self)
     func show(_ url: URL? = nil) {
         if let url, let existing = editors.first(where: { $0.url == url }) {
@@ -29,6 +37,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         restore()
         if editors.isEmpty { show() }
+        #if !SMOKE
+        monitor = Timer.scheduledTimer(withTimeInterval:3,repeats:true) { [weak self] _ in self?.checkDisk() }
+        #endif
         NSApp.activate(ignoringOtherApps: true)
     }
     func application(_ sender: NSApplication, open urls: [URL]) { restore(); urls.forEach { show($0) } }
@@ -101,7 +112,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func resizeFont(_ key:String) {
         guard let e = current else { return }
         let size = (e.view.font?.pointSize ?? 14) + (key == "-" ? -1 : 1)
-        e.view.font = .monospacedSystemFont(ofSize: key == "0" ? 14 : min(48,max(9,size)),weight:.regular)
+        e.view.font = Settings.font(key == "0" ? Settings.size : min(48,max(9,size)))
         scheduleSession()
         e.gutter.needsDisplay = true
     }
@@ -136,6 +147,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let item = m.addItem(withTitle:label,action:selector,keyEquivalent:key.lowercased())
                 if key != key.lowercased() { item.keyEquivalentModifierMask = [.command,.shift] }
                 if action == "replaceText" { item.keyEquivalentModifierMask = [.command,.option] }
+                if action == "hiddenChars" { item.state = Settings.store.bool(forKey:"invisible") ? .on:.off }
                 if action == "darkMode" {item.state = UserDefaults.standard.bool(forKey:"darkMode") ? .on:.off}
                 if ["toggleFold","unfold"].contains(action) {item.keyEquivalentModifierMask = [.command,.option]}
                 if responds(to:selector) { item.target = self }
@@ -150,7 +162,26 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         _ = menu("View",[("Dark Mode","darkMode",""),("Toggle Fold","toggleFold","["),("Unfold All","unfold","]"),sep,("Word Wrap","wrapText",""),("Zoom In","zoomText","="),("Zoom Out","zoomText","-"),("Actual Size","zoomText","0")])
         _ = menu("Language",(["Plain Text"] + Set(Editor.languages.values).sorted()).map { ($0,"language","") })
         NSApp.windowsMenu = menu("Window",[("Minimize","performMiniaturize","m"),("Next Tab","next","}"),("Previous Tab","previous","{")])
+        func add(_ title:String,_ commands:[(String,String,String)]) {
+            let m = main.items.first{$0.submenu?.title == title}!.submenu!
+            m.addItem(.separator())
+            for (name,action,key) in commands {
+                let item = m.addItem(withTitle:name,action:NSSelectorFromString(action+":"),keyEquivalent:key.lowercased())
+                if key != key.lowercased() { item.keyEquivalentModifierMask = [.command,.shift] }
+                item.target = self
+                if action == "hiddenChars" { item.state = Settings.store.bool(forKey:"invisible") ? .on:.off }
+            }
+        }
+        add("HexLeaf",[("Preferences…","preferences",","),("Keyboard Shortcuts…","shortcuts","")])
+        add("File",[("Reopen Closed Tab","reopen","T"),("Open Folder…","browseFolder","O"),("Hide Folder","hideFolder",""),("Reload from Disk","reloadFile",""),("Open Recent","unused","")])
+        let recentItem = main.items.compactMap{$0.submenu?.item(withTitle:"Open Recent")}.first!
+        recentItem.action = nil;recentItem.submenu = recent;recent.delegate = self
+        add("Edit",[("Add Next Occurrence","addCursor","E"),("Complete Word","completeWord","/")])
+        add("View",[("Split Editor…","splitPane",""),("Compare Tabs…","compare",""),("Markdown Preview","previewDocument",""),("CSV Table","previewDocument",""),("Single Pane","singlePane",""),("Show Hidden Characters","hiddenChars",""),("Distraction Free","focusMode","I")])
+        _ = menu("Tools",Utility.names.map{($0,"utility","")})
         NSApp.mainMenu = main
+        configureKeys()
+
     }
 }
 let application = NSApplication.shared
@@ -162,6 +193,7 @@ delegate.menus()
 application.finishLaunching()
 delegate.restore()
 if delegate.editors.isEmpty { delegate.show() }
+if CommandLine.arguments.last == "seven" { try seven(delegate); exit(0) }
 if CommandLine.arguments.last == "features" { try featureTest(delegate); exit(0) }
 if CommandLine.arguments.last == "protection" { try protectionTest(delegate); exit(0) }
 if CommandLine.arguments.last == "search" { try searchTest(delegate); exit(0) }

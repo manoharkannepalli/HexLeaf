@@ -1,0 +1,29 @@
+name: Publish HexLeaf 0.7.0 preview
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/preview-070.yml]
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.repository == 'manoharkannepalli/HexLeaf' && github.event.before == '1c7ffd05df70b1d30ad3551451a8a7f26b6ebff7'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./test.sh && ./build.sh
+      - name: Publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd build
+          test "$(plutil -extract CFBundleShortVersionString raw HexLeaf.app/Contents/Info.plist)" = 0.7.0
+          shasum -a 256 HexLeaf.pkg HexLeaf.zip > SHA256SUMS.txt
+          gh release create v0.7.0 HexLeaf.pkg HexLeaf.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "HexLeaf v0.7.0" --notes "- Split editing, file comparison, folder sidebar and multiple cursors.
+          - Markdown and CSV previews, text tools, themes and custom shortcuts.
+          - macOS 13+ · Unencrypted local drafts · Not notarized. [Install guide](https://github.com/manoharkannepalli/HexLeaf#install)"

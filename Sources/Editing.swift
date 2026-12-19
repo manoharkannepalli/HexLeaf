@@ -2,10 +2,171 @@ import AppKit
 
 final class CodeView:NSTextView {
     static let pairs = ["(":")","[":"]","{":"}","\"":"\"","'":"'"]
+    private var cursors = [NSValue]()
+    var editRanges:[NSValue] {cursors.isEmpty ? selectedRanges:cursors}
+    func setCursors(_ ranges:[NSValue]) {
+        selectedRanges = ranges
+        cursors = ranges.count > 1 ? ranges:[]
+        needsDisplay = true
+    }
+    func clearCursors() {
+        if !cursors.isEmpty {cursors.removeAll();needsDisplay = true}
+    }
+    private var suggestion = ""
+    private var pending:Timer?
+    func clearHint() {
+        pending?.invalidate()
+        if !suggestion.isEmpty {suggestion = "";needsDisplay = true}
+    }
+    func suggest() {
+        clearHint()
+        guard selectedRange().length == 0,editRanges.count == 1,!hasMarkedText(),textStorage!.length < 250000 else {return}
+        pending = Timer.scheduledTimer(withTimeInterval:0.25,repeats:false) { [weak self] _ in
+            guard let self,self.window?.firstResponder === self,!self.hasMarkedText() else {return}
+            let r = self.rangeForUserCompletion
+            guard r.location != NSNotFound, r.length >= 3, r.upperBound == self.selectedRange().location else {return}
+            let text = self.textStorage!.mutableString
+            guard r.upperBound == text.length || [10,13].contains(text.character(at:r.upperBound)) else {return}
+            var index = 0
+            if let match = self.completions(forPartialWordRange:r,indexOfSelectedItem:&index).first {
+                self.suggestion = (match as NSString).substring(from:r.length)
+                self.needsDisplay = true
+            }
+        }
+    }
+    override func paste(_ sender:Any?) {
+        if editRanges.count > 1,let content = NSPasteboard.general.string(forType:.string) {
+            multiEdit(content)
+        } else {super.paste(sender)}
+    }
+    override func draw(_ dirtyRect:NSRect) {
+        super.draw(dirtyRect)
+        guard let window,let layout = layoutManager,let box = textContainer else {return}
+        guard !suggestion.isEmpty || !cursors.isEmpty || Settings.store.bool(forKey:"invisible") else {return}
+        if !suggestion.isEmpty && window.firstResponder === self {
+            let rect = convert(window.convertFromScreen(firstRect(forCharacterRange:selectedRange(),actualRange:nil)),from:nil)
+            (suggestion as NSString).draw(at:rect.origin,withAttributes:[.foregroundColor:NSColor.secondaryLabelColor,.font:font ?? Settings.font(Settings.size)])
+        }
+        let visible = layout.characterRange(forGlyphRange:layout.glyphRange(forBoundingRect:visibleRect,in:box),actualGlyphRange:nil)
+        for value in cursors.dropFirst() where value.rangeValue.length == 0 && visible.location...visible.upperBound ~= value.rangeValue.location {
+            let screen = firstRect(forCharacterRange:value.rangeValue,actualRange:nil)
+            var caret = convert(window.convertFromScreen(screen),from:nil)
+            caret.size.width = 1.5
+            NSColor.controlAccentColor.setFill();caret.fill()
+        }
+        guard Settings.store.bool(forKey:"invisible") else {return}
+        let s = textStorage!.mutableString
+        for p in visible.location..<min(visible.upperBound,s.length,visible.location+20000) {
+            if (delegate as? Editor)?.folded.contains(p) == true {continue}
+            let c = s.character(at:p)
+            guard c == 32 || c == 9 || c == 10 || c == 13 else {continue}
+            let idx = layout.glyphIndexForCharacter(at:p)
+            let line = layout.lineFragmentRect(forGlyphAt:idx,effectiveRange:nil)
+            let x = textContainerOrigin.x+line.minX+layout.location(forGlyphAt:idx).x
+            let symbol = c == 32 ? "·":c == 9 ? "→":"¶"
+            (symbol as NSString).draw(at:NSPoint(x:x,y:textContainerOrigin.y+line.minY),withAttributes:[.font:NSFont.systemFont(ofSize:11),.foregroundColor:NSColor.secondaryLabelColor])
+        }
+    }
+    override func becomeFirstResponder() -> Bool {
+        let success = super.becomeFirstResponder()
+        if success,let e = delegate as? Editor {(NSApp.delegate as? App)?.activate(e)}
+        return success
+    }
+    override func completions(forPartialWordRange range:NSRange,indexOfSelectedItem index:UnsafeMutablePointer<Int>) -> [String] {
+        let source = string as NSString
+        guard range.length > 0,source.length <= 2_000_000 else {return []}
+        let prefix = source.substring(with:range)
+        var seen = Set<String>()
+        let regex = try! NSRegularExpression(pattern:#"[\p{L}_][\p{L}\p{N}_]*"#)
+        regex.enumerateMatches(in:string,range:NSRange(location:0,length:source.length)) { hit,_,stop in
+            guard let r = hit?.range,r.length > range.length else {return}
+            let word = source.substring(with:r)
+            if word.hasPrefix(prefix) {seen.insert(word)}
+            if seen.count >= 100 {stop.pointee = true}
+        }
+        return seen.sorted()
+    }
+    override func insertTab(_ sender:Any?) {
+        insertText(Settings.tabs ? "\t":String(repeating:" ",count:Settings.width),replacementRange:selectedRange())
+    }
+    override func mouseDown(with event:NSEvent) {
+        guard event.modifierFlags.contains(.option) else {clearCursors();super.mouseDown(with:event);return}
+        window?.makeFirstResponder(self)
+        let point = convert(event.locationInWindow,from:nil)
+        let start = characterIndexForInsertion(at:point)
+        if event.modifierFlags.contains(.command) {
+            var ranges = editRanges.map{$0.rangeValue}
+            if !ranges.contains(where:{$0.location <= start && start <= $0.upperBound}) {
+                ranges.append(NSRange(location:start,length:0))
+                setCursors(ranges.sorted{$0.location < $1.location}.map{NSValue(range:$0)})
+            }
+            return
+        }
+        while let drag = window?.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
+            let end = characterIndexForInsertion(at:convert(drag.locationInWindow,from:nil))
+            rectangle(start,end)
+            if drag.type == .leftMouseUp {break}
+        }
+    }
+    func rectangle(_ a:Int,_ b:Int) {
+        guard let e = delegate as? Editor else {return}
+        let s = textStorage!.mutableString
+        let first = e.gutter.index(a),last = e.gutter.index(b)
+        let x = a-e.gutter.starts[first],y = b-e.gutter.starts[last]
+        var ranges = [NSValue]()
+        for line in min(first,last)...max(first,last) {
+            let p = e.gutter.starts[line]
+            var end = p
+            s.getLineStart(nil,end:nil,contentsEnd:&end,for:NSRange(location:p,length:0))
+            let l = min(end,p+min(x,y)),r = min(end,p+max(x,y))
+            let range = l == r ? NSRange(location:l == end ? end:s.rangeOfComposedCharacterSequence(at:l).location,length:0) : s.rangeOfComposedCharacterSequences(for:NSRange(location:l,length:r-l))
+            ranges.append(NSValue(range:range))
+            if ranges.count >= 1000 {break}
+        }
+        setCursors(ranges)
+    }
+    func multiEdit(_ text:String) {
+        let s = textStorage!.mutableString
+        var ranges = editRanges.map{$0.rangeValue}.sorted{$0.location < $1.location}
+        let deleting = text == "\u{7f}"
+        if deleting {
+            ranges = ranges.map{r in r.length == 0 && r.location > 0 ? s.rangeOfComposedCharacterSequence(at:r.location-1):r}
+        }
+        guard let first = ranges.first,let last = ranges.last else {return}
+        guard last.upperBound <= s.length, last.upperBound-first.location <= 4194304 else {NSSound.beep();return}
+        var cursor = first.location
+        let replacement = deleting ? "":text
+        var result = "", positions = [NSValue]()
+        guard replacement.utf8.count * ranges.count <= 8_388_608 else {NSSound.beep();return}
+        for r in ranges {
+            guard r.location >= cursor else {NSSound.beep();return}
+            result += s.substring(with:NSRange(location:cursor,length:r.location-cursor))+replacement
+            positions.append(NSValue(range:NSRange(location:first.location+result.utf16.count,length:0)))
+            cursor = r.upperBound
+        }
+        breakUndoCoalescing()
+        insertText(result,replacementRange:NSRange(location:first.location,length:last.upperBound-first.location))
+        setCursors(positions)
+        breakUndoCoalescing()
+    }
     override func keyDown(with event:NSEvent) {
+        if !suggestion.isEmpty && !event.modifierFlags.contains(.shift) {
+            let hint = suggestion
+            clearHint()
+            if event.keyCode == 48 {insertText(hint,replacementRange:selectedRange());return}
+            if event.keyCode == 53 {return}
+        }
+        if event.keyCode == 53 && editRanges.count > 1 {clearCursors();setSelectedRange(selectedRange());return}
+        if editRanges.count > 1, !hasMarkedText(),event.modifierFlags.intersection([.command,.control,.option]).isEmpty,
+           let key = event.characters,let scalar = key.unicodeScalars.first,
+           scalar.value < 0xf700 || scalar.value > 0xf8ff {
+            multiEdit(key == "\r" ? "\n":key)
+            return
+        }
         if !hasMarkedText(), event.modifierFlags.intersection([.command,.control,.option]).isEmpty,
            let key = event.characters, handle(key) {return}
         super.keyDown(with:event)
+        if event.characters?.last?.isLetter == true {suggest()}
     }
     func handle(_ key:String) -> Bool {
         guard isEditable, selectedRanges.count == 1, let s = textStorage?.mutableString else {return false}
@@ -25,7 +186,7 @@ final class CodeView:NSTextView {
             let base = String(prefix.prefix { $0 == " " || $0 == "\t" })
             let python = (delegate as? Editor)?.language == "Python"
             let extra = ["(","[","{"].contains(prev) || (python && prev == ":")
-            let indent = base + (extra ? (base.contains("\t") ? "\t":"    ") : "")
+            let indent = base + (extra ? (base.contains("\t") || Settings.tabs ? "\t":String(repeating:" ",count:Settings.width)) : "")
             let line = "\n" + indent
             insertText(line + (extra && paired ? "\n"+base : ""),replacementRange:r)
             setSelectedRange(NSRange(location:r.location+line.utf16.count,length:0))
@@ -48,6 +209,7 @@ final class CodeView:NSTextView {
 extension Editor: NSTextStorageDelegate {
     func textStorage(_ storage:NSTextStorage,didProcessEditing mask:NSTextStorageEditActions,range:NSRange,changeInLength delta:Int) {
         guard mask.contains(.editedCharacters) else { return }
+        (view as? CodeView)?.clearCursors()
         let oldEnd = range.upperBound-delta
         gutter.marks = Set(gutter.marks.compactMap { p in
             if p < range.location {return p}
@@ -73,6 +235,8 @@ extension Editor: NSTextStorageDelegate {
         view.scrollRangeToVisible(range)
     }
     func selectionChanged() {
+        (view as? CodeView)?.clearHint()
+        (view as? CodeView)?.clearCursors()
         refresh()
         (NSApp.delegate as? App)?.scheduleSession()
         let r = view.selectedRange()
@@ -140,6 +304,8 @@ extension App {
         let dark = item.state != .on
         item.state = dark ? .on:.off
         UserDefaults.standard.set(dark,forKey:"darkMode")
+        Settings.store.set("Classic",forKey:"palette")
+        for e in editors {e.style()}
         applyTheme(dark)
     }
     @objc func bookmarkLine(_ sender:Any?) {

@@ -99,6 +99,8 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     var changed = false
     var pendingReveal = false
     var modified: Date?
+    var pinned = false
+    var diskWarning = false
     var dirty = false { didSet { if oldValue != dirty { (NSApp.delegate as? App)?.updateTitle() } } }
     var language = "Plain Text"
     var timer: Timer?
@@ -157,9 +159,10 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
-        view.font = .monospacedSystemFont(ofSize: 14,weight: .regular)
+        view.font = Settings.font(Settings.size)
         view.textContainerInset = NSSize(width: 5,height: 8)
         view.string = contents
+        style()
         view.delegate = self
         view.textColor = .textColor
         view.backgroundColor = .textBackgroundColor
@@ -182,7 +185,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     func refresh() {
         let r = view.selectedRange()
         let i = gutter.index(r.location)
-        let values = [language == "Plain Text" ? "Normal text file" : language,
+        let values = [diskWarning ? "Changed on disk" : language == "Plain Text" ? "Normal text file" : language,
             "length : \(view.textStorage!.length)    lines : \(gutter.starts.count)",
             "Ln : \(i+1)   Col : \(r.location-gutter.starts[i]+1)   Sel : \(r.length)",
             format.newline == "\r\n" ? "Windows (CR LF)" : format.newline == "\r" ? "Mac (CR)" : "Unix (LF)",
@@ -198,6 +201,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         return true
     }
     func textDidChange(_ notification: Notification) {
+        (NSApp.delegate as? App)?.host.changed()
         changed = true
         (NSApp.delegate as? App)?.scheduleSession()
         dirty = true
@@ -244,6 +248,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
             url = file
             (NSApp.delegate as? App)?.updateTitle()
             NSDocumentController.shared.noteNewRecentDocumentURL(file)
+            diskWarning = false
             dirty = false
             (NSApp.delegate as? App)?.checkpoint()
             refresh()
