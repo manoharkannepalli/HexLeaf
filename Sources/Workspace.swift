@@ -5,23 +5,35 @@ final class Workspace:NSView {
     var secondary:Editor?
     var preview:NSView?
     var sidebar:Grid?
+    var rail:Grid?
+    var map:Mini?
+    var focusWidth:Int {max(400,Settings.store.integer(forKey:"focusWidth") == 0 ? 850:Settings.store.integer(forKey:"focusWidth"))}
     var focus = false
     var previewKind = ""
     var refreshTimer:Timer?
     override func layout() {
         super.layout()
         guard let current = app?.current else {return}
-        let side:CGFloat = sidebar != nil && !focus ? min(215,bounds.width*0.26):0
+        let tabWidth:CGFloat = rail != nil && !focus ? min(165,bounds.width*0.20):0
+        let folderWidth:CGFloat = sidebar != nil && !focus ? min(215,bounds.width*0.22):0
+        let side = tabWidth+folderWidth
+        let mapWidth:CGFloat = map != nil && !focus ? 72:0
+        rail?.isHidden = focus
+        rail?.frame = NSRect(x:0,y:0,width:tabWidth,height:bounds.height)
+        map?.isHidden = focus
+        map?.frame = NSRect(x:bounds.width-mapWidth,y:0,width:mapWidth,height:bounds.height)
         sidebar?.isHidden = focus
-        sidebar?.frame = NSRect(x:0,y:0,width:side,height:bounds.height)
+        sidebar?.frame = NSRect(x:tabWidth,y:0,width:folderWidth,height:bounds.height)
         let other = secondary?.root ?? preview
         other?.isHidden = focus
-        let half = other != nil && !focus ? floor((bounds.width-side)/2):bounds.width-side
+        let half = other != nil && !focus ? floor((bounds.width-side-mapWidth)/2):bounds.width-side-mapWidth
         let x:CGFloat = secondary.map { (subviews.firstIndex(of:$0.root) ?? 0) < (subviews.firstIndex(of:current.root) ?? 0) ? half : 0 } ?? 0
-        let margin = focus ? max(0,(bounds.width-850)/2):0
+        let margin = focus ? max(0,(bounds.width-CGFloat(focusWidth))/2):0
         current.root.frame = NSRect(x:side+margin+(focus ? 0:x),y:0,width:max(1,half-margin*2),height:bounds.height)
         if !focus { other?.frame = NSRect(x:side+(x == 0 ? half+2:0),y:0,width:max(1,half-2),height:bounds.height) }
     }
+    override func draggingEntered(_ sender:NSDraggingInfo)->NSDragOperation {.copy}
+    override func performDragOperation(_ sender:NSDraggingInfo)->Bool {acceptFiles(sender.draggingPasteboard)}
     func clear() {
         refreshTimer?.invalidate()
         secondary?.root.removeFromSuperview()
@@ -79,6 +91,7 @@ final class Workspace:NSView {
         if let origin { (content as? NSScrollView)?.contentView.scroll(to:origin) }
     }
     func changed() {
+        map?.needsDisplay = true
         guard !previewKind.isEmpty else {return}
         refreshTimer?.invalidate()
         refreshTimer = Timer.scheduledTimer(withTimeInterval:0.4,repeats:false) { [weak self] _ in

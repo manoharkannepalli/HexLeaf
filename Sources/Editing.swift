@@ -34,10 +34,41 @@ final class CodeView:NSTextView {
             }
         }
     }
+    override var undoManager:UndoManager? {isEditable ? super.undoManager:nil}
+    override func insertText(_ string:Any,replacementRange:NSRange) {
+        guard isEditable else {return}
+        super.insertText(string,replacementRange:replacementRange)
+    }
+    override func copy(_ sender:Any?) {
+        rememberCopy()
+        super.copy(sender)
+    }
+    override func cut(_ sender:Any?) {
+        guard isEditable else {return}
+        rememberCopy()
+        super.cut(sender)
+    }
     override func paste(_ sender:Any?) {
         if editRanges.count > 1,let content = NSPasteboard.general.string(forType:.string) {
             multiEdit(content)
         } else {super.paste(sender)}
+    }
+    override func performDragOperation(_ sender:NSDraggingInfo)->Bool {
+        if acceptFiles(sender.draggingPasteboard) {return true}
+        return super.performDragOperation(sender)
+    }
+    override func drawBackground(in rect:NSRect) {
+        super.drawBackground(in:rect)
+        guard Settings.store.bool(forKey:"lineLight"),let lm = layoutManager,let storage = textStorage else {return}
+        let p = selectedRange().location
+        guard p <= storage.length else {return}
+        var line = p == storage.length && lm.extraLineFragmentTextContainer != nil ? lm.extraLineFragmentRect :
+            (storage.length == 0 ? .zero:lm.lineFragmentRect(forGlyphAt:lm.glyphIndexForCharacter(at:min(p,storage.length-1)),effectiveRange:nil))
+        line.origin.y += textContainerOrigin.y
+        line.origin.x = rect.minX
+        line.size.width = rect.width
+        NSColor.controlAccentColor.withAlphaComponent(0.095).setFill()
+        line.intersection(rect).fill()
     }
     override func draw(_ dirtyRect:NSRect) {
         super.draw(dirtyRect)
@@ -126,6 +157,7 @@ final class CodeView:NSTextView {
         setCursors(ranges)
     }
     func multiEdit(_ text:String) {
+        guard isEditable else {return}
         let s = textStorage!.mutableString
         var ranges = editRanges.map{$0.rangeValue}.sorted{$0.location < $1.location}
         let deleting = text == "\u{7f}"
@@ -150,6 +182,7 @@ final class CodeView:NSTextView {
         breakUndoCoalescing()
     }
     override func keyDown(with event:NSEvent) {
+        guard isEditable else {super.keyDown(with:event);return}
         if !suggestion.isEmpty && !event.modifierFlags.contains(.shift) {
             let hint = suggestion
             clearHint()
@@ -210,6 +243,7 @@ extension Editor: NSTextStorageDelegate {
     func textStorage(_ storage:NSTextStorage,didProcessEditing mask:NSTextStorageEditActions,range:NSRange,changeInLength delta:Int) {
         guard mask.contains(.editedCharacters) else { return }
         (view as? CodeView)?.clearCursors()
+        (NSApp.delegate as? App)?.extras.capture(self,range,delta)
         let oldEnd = range.upperBound-delta
         gutter.marks = Set(gutter.marks.compactMap { p in
             if p < range.location {return p}
@@ -238,6 +272,8 @@ extension Editor: NSTextStorageDelegate {
         (view as? CodeView)?.clearHint()
         (view as? CodeView)?.clearCursors()
         refresh()
+        (NSApp.delegate as? App)?.host.map?.needsDisplay = true
+        if Settings.store.bool(forKey:"lineLight") {view.needsDisplay = true}
         (NSApp.delegate as? App)?.scheduleSession()
         let r = view.selectedRange()
         if folds.contains(where:{ NSLocationInRange(r.location,$0) || NSIntersectionRange($0,r).length > 0 }) {unfoldAll()}
@@ -269,6 +305,7 @@ extension Editor: NSTextStorageDelegate {
         }
     }
     func transform(_ action:String) throws {
+        guard !locked || action == "validate" else {return}
         let r = view.selectedRange()
         let s = view.textStorage!.mutableString
         let target = r.length == 0 ? NSRange(location:0,length:s.length) : (action == "unique" ? s.lineRange(for:r) : r)

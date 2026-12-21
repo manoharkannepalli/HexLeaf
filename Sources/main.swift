@@ -1,6 +1,8 @@
 import AppKit
 
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    var pageWindow:PageWindow?
+    let extras = Extras()
     var editors = [Editor]()
     let recovery = Recovery()
     let regexQueue: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 1; return q }()
@@ -24,6 +26,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             select(existing)
             return
         }
+        if let url,route(url) {return}
         do {
             counter += 1
             if window.delegate == nil { setupWindow() }
@@ -48,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for e in editors where e.privateTab && !e.canClose() {return .terminateCancel}
         return checkpoint() ? .terminateNow : .terminateCancel
     }
     @objc func newFile(_ sender: Any?) { show() }
@@ -61,8 +65,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func saveAll(_ sender: Any?) {
         for e in editors where e.dirty { if !e.save() { break } }
     }
-    @objc func undoEdit(_ sender: Any?) { current?.view.undoManager?.undo() }
-    @objc func redoEdit(_ sender: Any?) { current?.view.undoManager?.redo() }
+    @objc func undoEdit(_ sender: Any?) { guard current?.locked == false else {return};current?.view.undoManager?.undo() }
+    @objc func redoEdit(_ sender: Any?) { guard current?.locked == false else {return};current?.view.undoManager?.redo() }
     func search(_ action: NSTextFinder.Action) {
         let item = NSMenuItem()
         item.tag = Int(action.rawValue)
@@ -169,6 +173,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let item = m.addItem(withTitle:name,action:NSSelectorFromString(action+":"),keyEquivalent:key.lowercased())
                 if key != key.lowercased() { item.keyEquivalentModifierMask = [.command,.shift] }
                 item.target = self
+                if action == "lineLight" {item.state = Settings.store.bool(forKey:"lineLight") ? .on:.off}
                 if action == "hiddenChars" { item.state = Settings.store.bool(forKey:"invisible") ? .on:.off }
             }
         }
@@ -179,6 +184,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         add("Edit",[("Add Next Occurrence","addCursor","E"),("Complete Word","completeWord","/")])
         add("View",[("Split Editor…","splitPane",""),("Compare Tabs…","compare",""),("Markdown Preview","previewDocument",""),("CSV Table","previewDocument",""),("Single Pane","singlePane",""),("Show Hidden Characters","hiddenChars",""),("Distraction Free","focusMode","I")])
         _ = menu("Tools",Utility.names.map{($0,"utility","")})
+        add("HexLeaf",[("Check for Updates…","updates",""),("History Settings…","historySettings","")])
+        add("File",[("New Private Tab","privateFile","N"),("Read Only","toggleLock",""),("File History…","versions",""),("Open Large File…","openPage",""),("Follow Log…","openPage",""),("Hex Viewer…","openPage","")])
+        add("Edit",[("Record Macro","record",""),("Play Macro","play",""),("Clipboard History…","clips",""),("Save Selection as Snippet…","saveSnippet",""),("Manage Snippets…","manageSnippets","")])
+        add("Search",[("Command Palette…","palette","P"),("Quick Switch…","switcher","p"),("Function List…","symbols",""),("Regex Playground…","playground",""),("Highlight Duplicate Lines","duplicates","")])
+        add("View",[("Minimap","mini",""),("Vertical Tabs","vertical",""),("Tab Name and Color…","tabStyle",""),("Highlight Current Line","lineLight",""),("Always on Top","floating",""),("Focus Width…","focusWidth",""),("Customize Toolbar…","customBar","")])
+        add("Tools",Inspector.names.map{($0,"inspectTool","")}+[("Color Picker…","pickColor","")])
+        extras.snippets = menu("Snippets",[])
+        rebuildSnippets()
         NSApp.mainMenu = main
         configureKeys()
 
@@ -193,6 +206,7 @@ delegate.menus()
 application.finishLaunching()
 delegate.restore()
 if delegate.editors.isEmpty { delegate.show() }
+if CommandLine.arguments.last == "eight" {try eight(delegate);exit(0)}
 if CommandLine.arguments.last == "seven" { try seven(delegate); exit(0) }
 if CommandLine.arguments.last == "features" { try featureTest(delegate); exit(0) }
 if CommandLine.arguments.last == "protection" { try protectionTest(delegate); exit(0) }

@@ -43,6 +43,7 @@ extension App:NSMenuDelegate {
             let input = s.substring(with:range)
             let output = try Utility.convert(item.title,input)
             if item.title == "Validate XML" {let a = NSAlert();a.messageText = "Valid XML";a.runModal();return}
+            guard !e.locked else {return}
             if input == output {return}
             v.breakUndoCoalescing()
             v.insertText(output,replacementRange:range)
@@ -55,7 +56,7 @@ extension App:NSMenuDelegate {
         guard let e = current,let i = editors.firstIndex(where:{$0 === e}) else {return}
         editors.remove(at:i);e.pinned.toggle()
         editors.insert(e,at:editors.prefix(while:{$0.pinned}).count)
-        strip.needsDisplay = true;scheduleSession()
+        host.updateRail();strip.needsDisplay = true;scheduleSession()
     }
     @objc func reopen(_ sender:Any?) {
         guard let pair = closed.popLast() else {NSSound.beep();return}
@@ -92,6 +93,7 @@ extension App:NSMenuDelegate {
         }
         do {
             let new = try Editor(number:e.number,url:url)
+            new.privateTab = e.privateTab;new.locked = e.locked;new.alias = e.alias;new.tint = e.tint
             new.access = e.access;new.bookmark = e.bookmark;new.pinned = e.pinned
             editors[i] = new;select(new);checkpoint()
         } catch {NSApp.presentError(error)}
@@ -100,7 +102,8 @@ extension App:NSMenuDelegate {
         if !host.focus {host.clear();panel.dismiss()}
         host.focus.toggle()
         for v in chrome {v.isHidden = host.focus}
-        top.constant = host.focus ? -59:0
+        strip.isHidden = host.focus || host.rail != nil
+        top.constant = host.focus ? -59:(host.rail == nil ? 0:-28)
         item.state = host.focus ? .on:.off
         host.needsLayout = true
     }

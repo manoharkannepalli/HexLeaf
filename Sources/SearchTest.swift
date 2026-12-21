@@ -41,6 +41,18 @@ func searchTest(_ app:App) throws {
     panel.recursive.state = .off
     search()
     precondition(panel.hits.count == 1)
+    app.privateFile(nil)
+    let secret = app.current!
+    secret.url = folder.appendingPathComponent("private.txt")
+    try "on disk".write(to:secret.url!,atomically:true,encoding:.utf8)
+    secret.view.insertText("private text",replacementRange:NSRange(location:0,length:0))
+    secret.view.setSelectedRange(NSRange(location:0,length:12))
+    panel.query.stringValue = "private"
+    panel.present()
+    precondition(panel.query.stringValue == "private")
+    search()
+    precondition(panel.hits.isEmpty)
+    app.select(e)
     panel.recursive.state = .on
     panel.sensitive.state = .on
     panel.regex.state = .on

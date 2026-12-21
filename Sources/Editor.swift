@@ -78,8 +78,16 @@ final class Gutter: NSRulerView {
 final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     let root = NSView(frame:NSRect(x:0,y:0,width:900,height:600))
     let history = UndoManager()
-    func undoManager(for view: NSTextView) -> UndoManager? { history }
-    var name: String { url?.lastPathComponent ?? title }
+    func undoManager(for view: NSTextView) -> UndoManager? { locked ? nil:history }
+    var privateTab = false
+    var alias = ""
+    var tint = "Default"
+    var savedOrigin:NSPoint?
+    var name:String { (privateTab ? "Private • ":"") + (alias.isEmpty ? (url?.lastPathComponent ?? title):alias) }
+    var locked:Bool {
+        get {!view.isEditable}
+        set {view.isEditable = !newValue; refresh()}
+    }
 
     var folds = [NSRange]()
     var folded = IndexSet()
@@ -153,6 +161,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
             status.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-8),
             status.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-3)])
         view.isRichText = false
+        view.registerForDraggedTypes(view.registeredDraggedTypes + [.fileURL])
         view.allowsUndo = true
         view.usesFindBar = true
         view.isAutomaticQuoteSubstitutionEnabled = false
@@ -185,7 +194,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     func refresh() {
         let r = view.selectedRange()
         let i = gutter.index(r.location)
-        let values = [diskWarning ? "Changed on disk" : language == "Plain Text" ? "Normal text file" : language,
+        let values = [locked ? "Read only" : privateTab ? "Private" : diskWarning ? "Changed on disk" : language == "Plain Text" ? "Normal text file" : language,
             "length : \(view.textStorage!.length)    lines : \(gutter.starts.count)",
             "Ln : \(i+1)   Col : \(r.location-gutter.starts[i]+1)   Sel : \(r.length)",
             format.newline == "\r\n" ? "Windows (CR LF)" : format.newline == "\r" ? "Mac (CR)" : "Unix (LF)",
@@ -196,6 +205,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
     func textViewDidChangeSelection(_ notification: Notification) { selectionChanged() }
     var editStart = 0
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard !locked else {return false}
         unfoldAll()
         editStart = affectedCharRange.location
         return true
@@ -225,6 +235,7 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
         }
     }
     @discardableResult func save(as copy: Bool = false) -> Bool {
+        guard !locked else {NSSound.beep();return false}
         var target = url
         if copy || target == nil {
             let panel = NSSavePanel()
@@ -242,12 +253,14 @@ final class Editor: NSObject, NSTextViewDelegate, NSWindowDelegate {
                 alert.addButton(withTitle: "Overwrite")
                 guard alert.runModal() == .alertSecondButtonReturn else { return false }
             }
-            try format.encode(view.string).write(to: file, options: .atomic)
+            let data = try format.encode(view.string)
+            if file == url && !privateTab {try (NSApp.delegate as? App)?.snapshot(file)}
+            try data.write(to:file,options:.atomic)
             modified = try URL(fileURLWithPath:file.path).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             if file != url { access = nil; bookmark = nil; language = Self.languages[file.pathExtension.lowercased()] ?? language }
             url = file
             (NSApp.delegate as? App)?.updateTitle()
-            NSDocumentController.shared.noteNewRecentDocumentURL(file)
+            if !privateTab {NSDocumentController.shared.noteNewRecentDocumentURL(file)}
             diskWarning = false
             dirty = false
             (NSApp.delegate as? App)?.checkpoint()

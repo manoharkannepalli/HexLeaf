@@ -24,9 +24,10 @@ final class ClassicStrip: NSView {
             NSColor(white:dark ? (active ? 0.24:0.16) : (active ? 1:0.93),alpha:1).setFill()
             rect.fill()
             if active {
-                NSColor.orange.setFill()
+                (Extras.colors[e.tint] ?? NSColor.orange).setFill()
                 NSRect(x:x,y:1,width:119,height:3).fill()
             }
+            if let tint = Extras.colors[e.tint] {tint.setFill();NSRect(x:x,y:rect.minY,width:119,height:3).fill()}
             (e.dirty ? NSColor.systemRed : NSColor.systemBlue).setFill()
             NSRect(x:x+6,y:10,width:13,height:13).fill()
             NSColor.white.setFill()
@@ -48,6 +49,10 @@ final class ClassicStrip: NSView {
         }
         if event.clickCount == 2 { app?.show() }
     }
+    override func otherMouseDown(with event:NSEvent) {
+        let p = convert(event.locationInWindow,from:nil)
+        if event.buttonNumber == 2,let e = hits.first(where:{$0.0.contains(p)})?.1 {app?.close(e)}
+    }
     override func mouseUp(with event:NSEvent) {moving = nil}
     override func mouseDragged(with event:NSEvent) {
         let p = convert(event.locationInWindow,from:nil)
@@ -55,7 +60,7 @@ final class ClassicStrip: NSView {
               moving !== target, moving.pinned == target.pinned,
               let a = app.editors.firstIndex(where:{$0 === moving}),let b = app.editors.firstIndex(where:{$0 === target}) else {return}
         app.editors.insert(app.editors.remove(at:a),at:b)
-        needsDisplay = true; app.scheduleSession()
+        app.host.updateRail();needsDisplay = true; app.scheduleSession()
     }
     override func rightMouseDown(with event:NSEvent) {
         let p = convert(event.locationInWindow,from:nil)
@@ -63,6 +68,7 @@ final class ClassicStrip: NSView {
         app.select(e)
         let menu = NSMenu()
         menu.addItem(withTitle:e.pinned ? "Unpin Tab":"Pin Tab",action:#selector(App.pin(_:)),keyEquivalent:"").target = app
+        menu.addItem(withTitle:"Tab Name and Color…",action:#selector(App.tabStyle(_:)),keyEquivalent:"").target = app
         NSMenu.popUpContextMenu(menu,with:event,for:self)
     }
     override func scrollWheel(with event:NSEvent) {
@@ -74,6 +80,7 @@ final class ClassicStrip: NSView {
 
 extension App {
     func setupWindow() {
+        window.isRestorable = false
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.tabbingMode = .disallowed
@@ -114,6 +121,8 @@ extension App {
         group([("Previous Tab","chevron.left","previous",.labelColor),("Next Tab","chevron.right","next",.labelColor)])
         host.app = self
         chrome = [bar,strip]
+        applyBar()
+        host.registerForDraggedTypes([.fileURL])
         top = host.topAnchor.constraint(equalTo:strip.bottomAnchor)
         strip.app = self
         for v in [bar,strip,host] as [NSView] {
@@ -155,7 +164,11 @@ extension App {
         window.makeFirstResponder(e.view)
         if e.pendingReveal {
             e.root.layoutSubtreeIfNeeded()
-            e.view.scrollRangeToVisible(e.view.selectedRange())
+            if let origin = e.savedOrigin,origin.x.isFinite,origin.y.isFinite {
+                if origin.y > 0 {e.view.layoutManager?.ensureLayout(forBoundingRect:NSRect(origin:origin,size:e.scroll.contentSize),in:e.view.textContainer!)}
+                e.scroll.contentView.scroll(to:origin)
+                e.savedOrigin = nil
+            } else {e.view.scrollRangeToVisible(e.view.selectedRange())}
             e.pendingReveal = false
         }
         scheduleSession()
@@ -163,19 +176,24 @@ extension App {
     }
     func updateTitle() {
         guard let e = current else { return }
-        window.title = (e.diskWarning ? "Changed on disk • ":"") + (e.url?.path ?? e.name) + " - HexLeaf"
+        host.updateRail()
+        host.map?.needsDisplay = true
+        NSApp.mainMenu?.item(withTitle:"File")?.submenu?.item(withTitle:"Read Only")?.state = e.locked ? .on:.off
+        window.title = (extras.recording ? "Recording • ":"") + (e.privateTab && e.url != nil ? "Private • ":"") + (e.locked ? "Read only • ":"") + (e.diskWarning ? "Changed on disk • ":"") + (e.url?.path ?? e.name) + " - HexLeaf"
         window.isDocumentEdited = e.dirty
         strip.needsDisplay = true
     }
     func close(_ e:Editor) {
         guard !e.pinned, let i = editors.firstIndex(where:{$0 === e}), e.canClose() else {return}
 
-        if let url = e.url {closed.append((url,e.bookmark)); if closed.count > 15 {closed.removeFirst()}}
+        if e.privateTab {comparison?.close();comparison = nil}
+        else if let url = e.url {closed.append((url,e.bookmark)); if closed.count > 15 {closed.removeFirst()}}
         else if !e.dirty {closed.append((nil,nil))}
         if host.secondary === e || current === e {host.clear()}
         editors.remove(at:i)
 
         strip.hits.removeAll()
+        host.updateRail()
         if editors.isEmpty { show() }
         else if current === e { select(editors[min(i,editors.count-1)]) }
         strip.needsDisplay = true

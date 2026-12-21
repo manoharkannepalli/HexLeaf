@@ -97,8 +97,8 @@ final class SearchPanel: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant:88).isActive = true
     }
     func present() {
-        if folder.stringValue.isEmpty { folder.stringValue = app.current?.url?.deletingLastPathComponent().path ?? "" }
-        if let v = app.current?.view {
+        if app.current?.privateTab != true,folder.stringValue.isEmpty { folder.stringValue = app.current?.url?.deletingLastPathComponent().path ?? "" }
+        if app.current?.privateTab != true,let v = app.current?.view {
             let r = v.selectedRange()
             if r.length > 0 && r.length < 512 {
                 let selected = (v.string as NSString).substring(with:r)
@@ -142,7 +142,7 @@ final class SearchPanel: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
         let url = URL(fileURLWithPath:path,isDirectory:true).standardizedFileURL
         var drafts = [String:String]()
-        for e in app.editors where e.dirty {
+        for e in app.editors where e.dirty && !e.privateTab {
             if let file = e.url { drafts[file.standardizedFileURL.path] = e.view.string }
         }
         do {

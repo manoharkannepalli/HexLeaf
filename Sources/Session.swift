@@ -10,6 +10,10 @@ struct Session: Codable {
         let encoding: UInt
         let prefix: Data
         let newline: String
+        var origin:NSPoint? = nil
+        var alias:String? = nil
+        var tint:String? = nil
+        var locked:Bool? = nil
         let pinned:Bool?
         let marks: [Int]?
         let selection: NSRange
@@ -58,6 +62,7 @@ final class Recovery {
     // Publish the new index only after all referenced drafts are on disk.
     func write(_ editors:[Editor], active:Editor?) throws {
         guard locked else { throw ProtectionError("Session lock unavailable.") }
+        let editors = editors.filter{!$0.privateTab}
         var tabs = [Session.Tab]()
 
         for e in editors {
@@ -75,7 +80,7 @@ final class Recovery {
             tabs.append(.init(number:e.number,path:e.url?.path,bookmark:e.bookmark,draft:id,modified:e.modified,
 
                 encoding:e.format.encoding.rawValue,prefix:e.format.prefix,newline:e.format.newline,
-                pinned:e.pinned,marks:e.gutter.marks.map { e.gutter.index($0) },selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
+                origin:e.savedOrigin ?? e.scroll.contentView.bounds.origin,alias:e.alias,tint:e.tint,locked:e.locked,pinned:e.pinned,marks:e.gutter.marks.map { e.gutter.index($0) },selection:e.view.selectedRange(),language:e.language,wrapped:e.wrapped,size:e.view.font?.pointSize ?? 14))
         }
         let session = Session(tabs:tabs,active:editors.firstIndex(where:{$0 === active}) ?? 0)
         try drafts.store(PropertyListEncoder().encode(session),at:manifest,limit:indexLimit)
@@ -120,6 +125,10 @@ extension App {
                         catch { missing.append(t.path ?? "Unknown file"); continue }
                     }
                     for line in t.marks ?? [] where e.gutter.starts.indices.contains(line) { e.gutter.marks.insert(e.gutter.starts[line]) }
+                    e.savedOrigin = t.origin
+                    e.alias = t.alias ?? ""
+                    e.tint = t.tint ?? "Default"
+                    e.locked = t.locked ?? false
                     e.pinned = t.pinned ?? false
                     e.access = scope
                     counter = max(counter,t.number)

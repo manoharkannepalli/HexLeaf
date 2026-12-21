@@ -4,9 +4,31 @@
 
 A free, native macOS text editor with the classic tabbed workflow of Notepad++. Edit notes and code, search a folder with regular expressions, and pick up unsaved tabs after a restart. Built in Swift with AppKit and TextKit. No account, browser runtime or third-party packages required.
 
-**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.7.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.7.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.7.0) · [Build from source](#build-and-test)
+**[Download installer](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.8.0/HexLeaf.pkg)** · [Download app ZIP](https://github.com/manoharkannepalli/HexLeaf/releases/download/v0.8.0/HexLeaf.zip) · [Release notes and checksums](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.8.0) · [Build from source](#build-and-test)
 
 > **Upgrading from 0.5.0 or earlier?** Save every important tab to a file and quit the old app first. HexLeaf 0.5.1 starts a separate session and cannot reopen older encrypted drafts. It keeps new recovery copies **unencrypted** in your local app container. No recovery key or Keychain password is required.
+
+## Version 0.8.0
+
+| Task | How to use it |
+| --- | --- |
+| Navigate | ⇧⌘P opens the command palette. ⌘P searches open tabs. Filter with text, use the arrow keys and press Return. Search → Function List recognizes common declarations in files up to 2 MiB. |
+| Navigate visually | Enable View → Minimap and click or drag to jump. Double-click a row in Vertical Tabs to switch. On the horizontal strip, middle-click closes a tab and double-clicking empty space opens one. Right-click for labels and colors. Cursor and scroll positions restore with the session. |
+| Arrange the workspace | Drag files or folders onto the editor. View offers current-line highlighting, toolbar button visibility, Always on Top and Focus Width for distraction-free mode. |
+| Repeat edits | Choose Edit → Record Macro, make text edits in one tab, then choose it again to stop. Play Macro repeats those edits relative to the cursor. The recording stays in memory. It supports up to 500 edits and 65,536 UTF-16 units of inserted text. Playback is limited to 2,097,152 units in the target document. |
+| Save snippets | Select text, use Edit → Save Selection as Snippet, then assign the Insert command in HexLeaf → Keyboard Shortcuts. Use Snippets to insert or Edit → Manage Snippets to remove. Snippets are stored unencrypted in preferences. |
+| Inspect files | File → Open Large File reads 32 KiB UTF-8 pages. Jump by byte offset. A split multibyte character can appear as a replacement character at a page boundary. Follow Log refreshes the final page every second, including after truncation. Hex Viewer reads 4 KiB pages. All three are read-only. Files of 8 MiB or more prompt before normal editing. |
+| Inspect data | Tools → JSON Tree displays indented keys and array indices. Validate JSON is under Edit. Decode JWT shows unverified header and claims locally. It does not verify signatures. The color picker displays HEX and RGB in its title. |
+| Convert data | Tools converts CSV with unique headers to JSON strings, flat JSON object arrays to CSV, CSV to Markdown tables, six-digit HEX to RGB and back, and the five basic HTML escapes. Select up to 512 KiB or use the entire tab. CSV values are preserved, including formula-like text. Inspect untrusted values before opening in a spreadsheet. |
+| Search | Search → Regex Playground highlights up to 2,000 matches on a copy of the selection or document. Highlight Duplicate Lines marks repeated nonempty lines until the selection changes. |
+| Check for updates | HexLeaf → Check for Updates shows the installed version and opens GitHub releases in your browser for manual comparison. |
+
+### Privacy and history
+
+- ⇧⌘N opens a private tab. It skips HexLeaf recovery, file versions, snippet creation, macro recording and clipboard history. Quit prompts for unsaved private edits. A crash loses them. Explicit saves and system clipboard copies can persist outside the app.
+- File → Read Only locks editing and saving in that tab. It does not change disk permissions.
+- Both histories default to off. Enable them in HexLeaf → History Settings. Clipboard history retains up to 20 copies or cuts made in regular tabs, in memory only. Auto-clear runs after inactivity in minutes. Zero disables expiry. Clearing history leaves the system clipboard alone.
+- File history keeps unencrypted pre-save copies for existing files up to 2 MiB, with five copies per path and 25 overall. File → File History opens a version in a new private tab. Save it explicitly to restore. Clearing all versions is separate from disabling future snapshots.
 
 ## Version 0.7.0
 
@@ -42,11 +64,11 @@ Folding recognizes paired braces, parentheses and square brackets up to two mill
 ## Install
 
 
-Version 0.7.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
+Version 0.8.0 is a development preview for macOS 13 or later. The universal app contains Apple Silicon and Intel binaries. Tested on Apple Silicon. Intel hardware is unverified.
 
 > **Before installing** — The app is ad hoc signed. The installer is unsigned and the release is not Apple-notarized. macOS may block downloaded copies. If that happens, use the source build below. Keep your Mac's security settings enabled.
 
-1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.7.0). GitHub's automatic “Source code” archives are for developers.
+1. Choose **HexLeaf.pkg** under [release assets](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.8.0). GitHub's automatic “Source code” archives are for developers.
 2. Double-click the package and follow the Installer prompts. Alternatively, unzip **HexLeaf.zip** and drag **HexLeaf.app** to Applications. You only need one download.
 3. Open **Applications → HexLeaf**. No developer tools are needed for a packaged install.
 4. Press ⌘N to create a tab. Quit with ⌘Q and reopen the app to restore your tabs.
@@ -96,7 +118,7 @@ The build produces an app, installer and ZIP under `build/`. GitHub Actions also
 
 Swift, AppKit and TextKit render native controls and text. No external packages, browser engine or network service. Each open tab holds its document and undo history in memory. Highlighting pauses at 250,000 UTF-16 code units. Large files and complex regular expressions may still block the UI.
 
-UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks plugins, macros and full language grammars.
+UTF-8 and BOM-marked UTF-16 are supported. Uniform LF, CRLF and CR endings are preserved. Mixed endings are best avoided. This early release lacks plugins and full language grammars.
 
 ## Session recovery
 
@@ -114,7 +136,7 @@ Search runs locally in the background and includes unsaved edits to files in the
 
 ## Security and upgrades
 
-HexLeaf uses the macOS App Sandbox and Hardened Runtime. Choose files and search folders using Open or Browse. Security-scoped bookmarks let the app request access again on restart. If access expires, reopen the file or use Save As. The app has no network entitlement. Documents are limited to 32 MiB when opened, and recovery drafts are limited to 128 MiB each. Regular-expression searches use cooperative cancellation and time budgets of three seconds in a tab and two seconds per file in a folder. Replacement output and match counts are limited.
+HexLeaf uses the macOS App Sandbox and Hardened Runtime. Choose files and search folders using Open or Browse. Security-scoped bookmarks let the app request access again on restart. If access expires, reopen the file or use Save As. The app has no network entitlement. Editable documents are limited to 32 MiB when opened, and recovery drafts are limited to 128 MiB each. Regular-expression searches use cooperative cancellation and time budgets of three seconds in a tab and two seconds per file in a folder. Replacement output and match counts are limited.
 
 The new app identifier is `org.hexleaf.localeditor`. Recovery files live in `~/Library/Containers/org.hexleaf.localeditor/Data/Library/Application Support/HexLeaf/Recovery/`. HexLeaf leaves previous recovery folders and Keychain items untouched. If you still need a draft from 0.5.0, open it in [the previous version](https://github.com/manoharkannepalli/HexLeaf/releases/tag/v0.5.0) and save it to a file before upgrading.
 

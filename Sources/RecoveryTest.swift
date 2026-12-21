@@ -10,12 +10,16 @@ func recoveryTest(_ app:App, stage:String) throws {
         let first = app.editors[0]
         first.view.insertText("hello 🌱",replacementRange:NSRange(location:0,length:0))
         first.mark(0)
+        first.alias = "Persist"
+        first.tint = "Purple"
         first.pinned = true
         first.view.setSelectedRange(NSRange(location:1,length:3))
         app.wrapText(nil)
         app.show(path)
         app.current!.view.insertText("local",replacementRange:NSRange(location:0,length:0))
         app.show()
+        app.privateFile(nil)
+        app.current!.view.insertText("private test",replacementRange:NSRange(location:0,length:0))
         app.select(first)
         RunLoop.main.run(until:Date().addingTimeInterval(1.5))
         precondition(FileManager.default.fileExists(atPath:app.recovery.manifest.path))
@@ -25,7 +29,7 @@ func recoveryTest(_ app:App, stage:String) throws {
         let first = app.editors[0], second = app.editors[1]
         precondition(first === app.current && first.dirty && !first.wrapped)
         precondition(first.gutter.marks == [0])
-        precondition(first.pinned)
+        precondition(first.pinned && first.alias == "Persist" && first.tint == "Purple")
         precondition(first.view.string == "hello 🌱" && first.view.selectedRange() == NSRange(location:1,length:3))
         precondition(second.dirty && second.view.string == "localoriginal\n" && second.format.newline == "\r\n")
         let disk = try String(contentsOf:path,encoding:.utf8)

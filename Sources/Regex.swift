@@ -7,7 +7,7 @@ extension App {
         let alert = NSAlert()
         alert.messageText = "Regular expression search"
         alert.informativeText = "Search the current tab. Use $1, $2, … for capture groups in the replacement."
-        let pattern = NSTextField(string: lastPattern)
+        let pattern = NSTextField(string: editor.privateTab ? "":lastPattern)
         pattern.placeholderString = "Pattern"
         let replacement = NSTextField(string: "")
         replacement.placeholderString = "Replacement"
@@ -24,7 +24,7 @@ extension App {
         for title in ["Find Next","Cancel","Replace All"] { alert.addButton(withTitle:title) }
         let choice = alert.runModal()
         guard choice == .alertFirstButtonReturn || choice == .alertThirdButtonReturn, !pattern.stringValue.isEmpty else { return }
-        lastPattern = pattern.stringValue
+        if !editor.privateTab {lastPattern = pattern.stringValue}
         let progress = NSAlert()
         progress.messageText = "Searching…"
         progress.addButton(withTitle:"Cancel")
